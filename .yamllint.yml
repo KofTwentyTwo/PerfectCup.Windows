@@ -1,0 +1,5 @@
+# Pinned workflow revisions and URLs follow K22-CODE-08.
+---
+extends: default
+rules:
+  line-length: disable

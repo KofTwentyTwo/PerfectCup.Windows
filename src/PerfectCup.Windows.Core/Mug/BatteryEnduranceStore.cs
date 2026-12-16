@@ -56,6 +56,26 @@ public sealed class BatteryEnduranceStore
 
 
 
+   /// <summary>Serializes writers across processes and applies the change to the latest saved data.</summary>
+   internal BatteryEnduranceStoreData? Update(Action<BatteryEnduranceStoreData> change)
+   {
+      try
+      {
+         string path = Path.GetFullPath(_filePath);
+         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+         using var gate = new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose);
+         BatteryEnduranceStoreData data = Load();
+         change(data);
+         return Save(data) ? data : null;
+      }
+      catch(Exception ex) when(ex is IOException or UnauthorizedAccessException)
+      {
+         return null;
+      }
+   }
+
+
+
    /// <summary>Atomically writes <paramref name="data"/> to disk, returning false on I/O failure without throwing.</summary>
    public bool Save(BatteryEnduranceStoreData data)
    {

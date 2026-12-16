@@ -1,16 +1,20 @@
+---
 # Gitea CI for PerfectCup.Windows (all CI/CD runs exclusively on git.kof22.com).
 # Host runners trigger on push only (never untrusted fork pull_request events).
 name: build
 
-on:
+'on':
+  schedule:
+    - cron: '17 9 * * 1'
   push:
     branches: ['**']
-    tags: ['v*']
+
+permissions:
+  contents: read
 
 jobs:
   windows:
-    uses: self:KofTwentyTwo/ci-workflows/.gitea/workflows/windows.yaml@v1
-    secrets: inherit
+    uses: self:KofTwentyTwo/ci-workflows/.gitea/workflows/windows.yaml@6d0b70f5102647adc6d12045aab49001985e37f4
     with:
       commands: |
         dotnet restore PerfectCup.Windows.slnx -p:Platform=x64 --locked-mode
@@ -52,8 +56,13 @@ jobs:
         $pester.Run.PassThru = $true
         if ((Invoke-Pester -Configuration $pester).Result -ne 'Passed') { throw 'Pester tests failed' }
 
+  security:
+    uses: self:KofTwentyTwo/ci-workflows/.gitea/workflows/security.yaml@6d0b70f5102647adc6d12045aab49001985e37f4
+    with:
+      sbom: true
+
   lint:
-    uses: self:KofTwentyTwo/ci-workflows/.gitea/workflows/lint.yaml@v1
+    uses: self:KofTwentyTwo/ci-workflows/.gitea/workflows/lint.yaml@6d0b70f5102647adc6d12045aab49001985e37f4
     with:
       yamllint: |
         **/*.yaml

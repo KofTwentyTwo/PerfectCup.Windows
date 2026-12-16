@@ -102,7 +102,7 @@
       "perfectcup-windows": {
         "type": "Project",
         "dependencies": {
-          "PerfectCup.Windows.Core": "[0.1.0-dev, )"
+          "PerfectCup.Windows.Core": "[0.1.1-dev, )"
         }
       },
       "perfectcup.windows.core": {

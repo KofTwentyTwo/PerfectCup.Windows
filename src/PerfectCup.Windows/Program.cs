@@ -5,9 +5,9 @@
 
 using System.Security.Cryptography;
 using System.Text;
-using KofTwentyTwo.AppKit.Updates;
 using Microsoft.UI.Dispatching;
 using Microsoft.Windows.AppLifecycle;
+using Velopack;
 
 
 namespace PerfectCup.Windows;
@@ -27,7 +27,7 @@ public static class Program
    [STAThread]
    private static void Main(string[] args)
    {
-      VelopackStartup.Run();
+      VelopackApp.Build().Run();
       StartMinimized = args.Any(arg => string.Equals(arg, "--minimized", StringComparison.OrdinalIgnoreCase));
 
       WinRT.ComWrappersSupport.InitializeComWrappers();

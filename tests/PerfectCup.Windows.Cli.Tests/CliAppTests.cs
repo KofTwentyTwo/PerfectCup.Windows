@@ -4,6 +4,7 @@
  */
 
 using PerfectCup.Windows.Core.Bluetooth;
+using PerfectCup.Windows.Core.Ember;
 
 
 namespace PerfectCup.Windows.Cli.Tests;
@@ -11,6 +12,14 @@ namespace PerfectCup.Windows.Cli.Tests;
 /// <summary>In-process tests driving every command and error branch of <see cref="CliApp"/>.</summary>
 public class CliAppTests
 {
+   /// <summary>Keep every command in this test process away from the user's settings and history.</summary>
+   static CliAppTests()
+   {
+      Environment.SetEnvironmentVariable("PERFECTCUP_WINDOWS_DATA_DIR", Directory.CreateTempSubdirectory("pc-cli-").FullName);
+   }
+
+
+
    private sealed class FixedClock : TimeProvider
    {
       public override DateTimeOffset GetUtcNow() => new(2026, 12, 12, 14, 0, 0, TimeSpan.Zero);
@@ -89,6 +98,8 @@ public class CliAppTests
       Assert.Contains("[REDACTED]", jsonOut, StringComparison.Ordinal);
 
       Assert.Equal(CliApp.Success, (await RunAsync(null, "set-temp", "57.5", "--unit", "c", "--simulated")).Code);
+      Assert.Equal(CliApp.Success, (await RunAsync(null, "set-temp", "120", "--unit", "f", "--simulated")).Code);
+      Assert.Equal(CliApp.UsageError, (await RunAsync(null, "set-temp", "NaN", "--simulated")).Code);
       Assert.Equal(CliApp.Success, (await RunAsync(null, "set-temp", "135", "--unit", "f", "--simulated")).Code);
       Assert.Equal(CliApp.Success, (await RunAsync(null, "heater-off", "--simulated")).Code);
       Assert.Equal(CliApp.Success, (await RunAsync(null, "set-unit", "c", "--simulated")).Code);
@@ -160,6 +171,10 @@ public class CliAppTests
       Assert.Equal(CliApp.Failure, (await RunAsync(emptyFactory, "battery-history")).Code);
       Assert.Equal(CliApp.Failure, (await RunAsync(emptyFactory, "battery-test")).Code);
 
+      (int writeCode, _, string writeErr) = await RunAsync(_ => new EmptyTransport(true, rejectWrites: true), "heater-off");
+      Assert.Equal(CliApp.Failure, writeCode);
+      Assert.Contains("Write refused", writeErr, StringComparison.Ordinal);
+
       Func<bool, IEmberBluetoothTransport> failingConnectFactory = _ => new EmptyTransport(failConnect: true);
       (int failCode, _, string failErr) = await RunAsync(failingConnectFactory, "status");
       Assert.Equal(CliApp.Failure, failCode);
@@ -168,8 +183,35 @@ public class CliAppTests
 
 
 
+   /// <summary>Headless calibration polls until cutoff or a lost connection, and reports adapter and write failures.</summary>
+   [Fact]
+   public async Task GuidedTest_MonitorsUntilCutoffOrFailure()
+   {
+      var mug = new SimulatedEmberTransport();
+      using var output = new StringWriter();
+      int samples = 0;
+      int result = await CliApp.RunAsync(["battery-test"], output, TextWriter.Null, _ => mug, new FixedClock(), async _ =>
+      {
+         Assert.True(++samples <= 2);
+         await mug.WriteCharacteristicAsync(EmberUuids.Battery, [(byte)(samples == 1 ? 95 : 5), 0]);
+      });
+      Assert.Equal(CliApp.Success, result);
+      Assert.Contains("calibration complete", output.ToString(), StringComparison.Ordinal);
+      var lost = new SimulatedEmberTransport();
+      Assert.Equal(CliApp.Failure, await CliApp.RunAsync(["battery-test"], TextWriter.Null, TextWriter.Null, _ => lost, new FixedClock(), _ =>
+      {
+         lost.SimulateConnectionDrop();
+         return Task.CompletedTask;
+      }));
+      Assert.Equal(CliApp.Failure, (await RunAsync(_ => new EmptyTransport(true, rejectWrites: true), "battery-test")).Code);
+      Assert.Equal(CliApp.Failure, (await RunAsync(_ => new EmptyTransport(false, failScan: true), "scan")).Code);
+      Assert.Equal(CliApp.Failure, (await RunAsync(_ => new EmptyTransport(false, failScan: true), "status")).Code);
+   }
+
+
+
    /// <summary>Minimal test transport covering zero-device scans and connection errors.</summary>
-   private sealed class EmptyTransport(bool failConnect) : IEmberBluetoothTransport
+   private sealed class EmptyTransport(bool failConnect, bool rejectWrites = false, bool failScan = false) : IEmberBluetoothTransport
    {
       public event EventHandler<DiscoveredMugEventArgs>? DeviceDiscovered;
 
@@ -200,6 +242,11 @@ public class CliAppTests
 
       public Task StartScanningAsync(CancellationToken cancellationToken = default)
       {
+         if(failScan)
+         {
+            throw new InvalidOperationException("No adapter");
+         }
+
          IsScanning = true;
          if(failConnect)
          {
@@ -228,7 +275,7 @@ public class CliAppTests
          => Task.FromResult(false);
 
       public Task ConnectAsync(ulong bluetoothAddress, CancellationToken cancellationToken = default)
-         => throw new InvalidOperationException("Connect refused");
+         => rejectWrites ? Task.CompletedTask : throw new InvalidOperationException("Connect refused");
 
       public Task DisconnectAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
 
@@ -239,7 +286,7 @@ public class CliAppTests
          => Task.FromResult<byte[]?>(null);
 
       public Task WriteCharacteristicAsync(Guid characteristicUuid, byte[] payload, CancellationToken cancellationToken = default)
-         => Task.CompletedTask;
+         => rejectWrites ? throw new InvalidOperationException("Write refused") : Task.CompletedTask;
 
       public ValueTask DisposeAsync() => ValueTask.CompletedTask;
    }

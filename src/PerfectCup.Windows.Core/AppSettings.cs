@@ -31,6 +31,9 @@ public sealed class AppSettings : ShellSettings
    /// <summary>Display name of the last connected mug.</summary>
    public string LastDeviceName { get; set; } = "";
 
+   /// <summary>Last known GATT names indexed by Bluetooth address.</summary>
+   public IDictionary<ulong, string> MugNames { get; set; } = new Dictionary<ulong, string>();
+
    /// <summary>Whether the app should automatically reconnect to the last known mug.</summary>
    public bool AutoReconnect { get; set; } = true;
 
@@ -69,13 +72,15 @@ public sealed class AppSettings : ShellSettings
    {
       base.Sanitize();
       LastDeviceName ??= "";
+      MugNames ??= new Dictionary<ulong, string>();
       PollIntervalSeconds = Math.Clamp(PollIntervalSeconds, MinPollIntervalSeconds, MaxPollIntervalSeconds);
       if(!AllowedLowBatteryThresholds.Contains(LowBatteryAlertThreshold))
       {
          LowBatteryAlertThreshold = 15;
       }
 
-      if(Presets is null || Presets.Count == 0)
+      Presets = Presets?.OfType<TemperaturePreset>().ToList() ?? [];
+      if(Presets.Count == 0)
       {
          Presets = CreateDefaultPresets();
       }

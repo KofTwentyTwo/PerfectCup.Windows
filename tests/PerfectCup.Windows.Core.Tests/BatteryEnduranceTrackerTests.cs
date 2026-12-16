@@ -233,7 +233,7 @@ public sealed class BatteryEnduranceTrackerTests : IDisposable
       Assert.Null(tracker.Observe(mug, "White", t2, 55, 55, EmberLiquidState.TargetTemperature, new EmberBatteryInfo(92, false, null)));
       Assert.Null(tracker.Observe(mug, "White", t2.AddMinutes(4), 55, 55, EmberLiquidState.TargetTemperature, new EmberBatteryInfo(75, false, null)));
       Assert.Null(tracker.Observe(mug, "White", t2.AddMinutes(8), 55, 55, EmberLiquidState.TargetTemperature, new EmberBatteryInfo(60, false, null)));
-      BatteryEnduranceTrial? passive2 = tracker.Observe(mug, "White", t2.AddMinutes(12), 55, 0, EmberLiquidState.Cooling, new EmberBatteryInfo(50, false, null));
+      BatteryEnduranceTrial? passive2 = tracker.Observe(mug, "White", t2.AddMinutes(12), 55, 0, EmberLiquidState.WarmNoTempControl, new EmberBatteryInfo(50, false, null));
       Assert.NotNull(passive2);
       Assert.Equal(2, tracker.GetTrials(mug).Count);
    }
@@ -290,6 +290,34 @@ public sealed class BatteryEnduranceTrackerTests : IDisposable
       Assert.False(tracker.IsRecordingSession);
       Assert.Empty(tracker.GetTrials(mug));
       Assert.Single(tracker.GetTrials("OTHER"));
+   }
+
+
+
+   /// <summary>Concurrent clients cannot restore cleared trials. Failed writes never signal completion.</summary>
+   [Fact]
+   public void History_RefreshesBeforeSaveAndReportsFailures()
+   {
+      var store = new BatteryEnduranceStore(Path.Combine(_tempDir, "shared.json"));
+      var desktop = new BatteryEnduranceTracker(store);
+      Assert.True(desktop.RecordTrial(new BatteryEnduranceTrial { MugKey = "A", DurationMinutes = 65 }));
+      Assert.True(new BatteryEnduranceTracker(store).ResetForMug("A"));
+      Assert.True(desktop.RecordTrial(new BatteryEnduranceTrial { MugKey = "B", DurationMinutes = 73 }));
+      Assert.Empty(new BatteryEnduranceTracker(store).GetTrials("A"));
+
+      DateTimeOffset now = DateTimeOffset.UtcNow;
+      BatteryEnduranceTracker changed = StartRunningGuided("A", now);
+      Assert.Null(changed.Observe("A", "Cup", now.AddMinutes(1), 57, 50, EmberLiquidState.Heating, new EmberBatteryInfo(50, false, 36)));
+      Assert.Equal(GuidedCalibrationState.Invalidated, changed.GuidedState);
+
+      string blocker = Path.Combine(_tempDir, "blocker");
+      File.WriteAllText(blocker, "");
+      var unavailable = new BatteryEnduranceTracker(new BatteryEnduranceStore(Path.Combine(blocker, "data.json")));
+      unavailable.StartGuidedCalibration("A", "Cup");
+      _ = unavailable.Observe("A", "Cup", now, 57, 57.2, EmberLiquidState.Heating, new EmberBatteryInfo(95, false, 36));
+      Assert.Null(unavailable.Observe("A", "Cup", now.AddMinutes(4), 57, 57.2, EmberLiquidState.Heating, new EmberBatteryInfo(5, false, 36)));
+      Assert.Equal(GuidedCalibrationState.Invalidated, unavailable.GuidedState);
+      Assert.Empty(unavailable.GetTrials("A"));
    }
 
 

@@ -10,11 +10,11 @@ mirror.
 
 ## Workflow baseline
 
-- CI runs on every push via [`.gitea/workflows/build.yaml`](../.gitea/workflows/build.yaml),
-  calling `self:KofTwentyTwo/ci-workflows/.gitea/workflows/windows.yaml@v1` (locked restore,
+- CI runs on branch pushes via [`.gitea/workflows/build.yaml`](../.gitea/workflows/build.yaml),
+  calling `self:KofTwentyTwo/ci-workflows/.gitea/workflows/windows.yaml@6d0b70f5102647adc6d12045aab49001985e37f4` (locked restore,
   zero-warning build, `dotnet format`, 100% Core + CLI coverage gate, BLE parser fuzz suite,
   pinned `PSScriptAnalyzer 1.25.0`, and pinned `Pester 5.7.1`) and
-  `self:KofTwentyTwo/ci-workflows/.gitea/workflows/lint.yaml@v1` (`yamllint` + JSON validation).
+  `self:KofTwentyTwo/ci-workflows/.gitea/workflows/lint.yaml@6d0b70f5102647adc6d12045aab49001985e37f4` (`yamllint` + JSON validation).
 - Releases run on every `v*` tag push on `kof-windows-amd64`, failing closed on signing
   configuration (`build/Assert-ReleaseSigning.ps1 -RequireClientSecret`), re-running every
   build/test/coverage/fuzz/format gate in Release configuration, Authenticode-signing all 7
@@ -69,7 +69,7 @@ via `GiteaUpdateService` (`Velopack.Sources.GiteaSource`). `Directory.Build.prop
 
 4. Watch the **release** workflow on `git.kof22.com`, review and merge the automated Scoop
    bucket PR (`packaging/v0.1.0`), and verify the downloaded assets as described in the
-   [README](../README.md#verifying-a-release).
+   [README](../README.md#verify-your-download).
 5. Open a PR bumping `VersionPrefix` in `Directory.Build.props`.
 
 ## When something fails

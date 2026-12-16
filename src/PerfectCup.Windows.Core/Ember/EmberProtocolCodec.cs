@@ -46,7 +46,7 @@ public static partial class EmberProtocolCodec
    /// </summary>
    public static byte[] EncodeTargetTemperatureCelsius(double celsius)
    {
-      if(celsius != 0 && (celsius < TemperaturePreset.MinCelsius || celsius > TemperaturePreset.MaxCelsius))
+      if(celsius is not (0 or >= TemperaturePreset.MinCelsius and <= TemperaturePreset.MaxCelsius))
       {
          throw new ArgumentOutOfRangeException(
             nameof(celsius),
@@ -180,7 +180,7 @@ public static partial class EmberProtocolCodec
 
    /// <summary>Checks whether a mug name conforms to Ember's 1..16 character ASCII allowlist.</summary>
    public static bool IsValidMugName(string? name)
-      => !string.IsNullOrEmpty(name) && name.Length <= MaxMugNameLength && ValidMugNamePattern().IsMatch(name);
+      => !string.IsNullOrWhiteSpace(name) && name.Length <= MaxMugNameLength && ValidMugNamePattern().IsMatch(name);
 
 
 

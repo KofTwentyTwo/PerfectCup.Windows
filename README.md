@@ -22,7 +22,7 @@ Download the latest signed installer from **[Releases](https://git.kof22.com/Kof
 | --- | --- | --- |
 | **Installer (EXE)** | Everyday desktop use with automatic per-user updates (no admin rights required) | `perfectcup-windows-stable-Setup.exe` |
 | **Windows Installer (MSI)** | Per-user `.msi` deployments | `perfectcup-windows-stable.msi` |
-| **Portable ZIP** | Running without installing | `perfectcup-windows-stable-Portable.zip` |
+| **Portable ZIP** | Extract the whole ZIP and run `perfectcup-windows.exe` at the top level | `perfectcup-windows-stable-Portable.zip` |
 | **Command-Line Tool (CLI)** | Scripting and terminal control (`perfectcup-windows.exe`) | `perfectcup-windows-cli-win-x64-<version>.zip` |
 
 Installed builds check for updates automatically and on demand via **Menu → Check for updates**.
@@ -39,7 +39,7 @@ Update anytime with `scoop update perfectcup-windows` or `scoop update perfectcu
 
 ### Verify your download
 
-Every release binary and installer is Authenticode-signed (SHA-256 + RFC 3161 timestamp) and listed in `SHA256SUMS` on the release page:
+The installers and PerfectCup executables are Authenticode-signed and timestamped. Compare each downloaded file against `SHA256SUMS` on the release page.
 
 ```powershell
 # 1. Verify SHA-256 checksum against SHA256SUMS
@@ -64,7 +64,7 @@ Get-AuthenticodeSignature .\perfectcup-windows-stable-Setup.exe | Format-List St
 
 ---
 
-## Getting started
+## Usage
 
 ### Pairing your Ember mug
 
@@ -126,6 +126,8 @@ perfectcup-windows --version
 perfectcup-windows --help
 ```
 
+For a guided battery test, charge the mug to at least 90%, fill it and run `perfectcup-windows battery-test`. The command sets the target to 57.2 °C (135 °F). Lift the mug off the coaster and leave the terminal open. The command polls every 15 seconds until the test finishes or is interrupted. The simulated command previews the instructions and exits. `battery-test --reset` removes stored trials for the connected mug.
+
 | Exit code | Meaning |
 | --- | --- |
 | `0` | Success |
@@ -137,7 +139,7 @@ perfectcup-windows --help
 ## Support and troubleshooting
 
 - **Bluetooth issues:** Open **Menu → Activity log** to check adapter status, scan events, pairing results, and connection errors. Ensure a Bluetooth LE radio or USB BLE adapter is enabled in **Windows Settings → Bluetooth & devices**.
-- **Bug reports & feature requests:** Open an issue at [git.kof22.com/KofTwentyTwo/PerfectCup.Windows/issues](https://git.kof22.com/KofTwentyTwo/PerfectCup.Windows/issues) with your app version (**Menu → About PerfectCup**), Windows version, mug model, and relevant lines from **Menu → Activity log** or **Diagnostics → Copy Debug JSON** (which automatically redacts `DSK`/`UDSK`).
+- **Bug reports & feature requests:** Open an issue at [git.kof22.com/KofTwentyTwo/PerfectCup.Windows/issues](https://git.kof22.com/KofTwentyTwo/PerfectCup.Windows/issues) with your app version (**Menu → About PerfectCup**), Windows version, and mug model. Before sharing logs or debug JSON, remove device addresses, serial numbers, mug names, and other personal data. PerfectCup redacts DSK and UDSK automatically.
 
 ## Security
 

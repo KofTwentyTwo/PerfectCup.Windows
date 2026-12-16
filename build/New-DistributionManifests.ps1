@@ -30,7 +30,8 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $artifact = Get-Item -LiteralPath $ArtifactPath
-$executable = if($ArtifactKind -eq 'Cli') { "$AppId.exe" } else { $MainExe }
+# Both archives use the app ID at the root. The portable stub launches current/<MainExe>.
+$executable = "$AppId.exe"
 $assetName = $artifact.Name
 if($ArtifactKind -eq 'Cli' -and $assetName -cne "$AppId-cli-win-x64-$Version.zip")
 {
@@ -47,6 +48,10 @@ try
    if(@($entries | Where-Object { $_ -match '(^/|^[A-Za-z]:|(^|/)\.\.(/|$))' }).Count -gt 0)
    {
       throw 'Archive contains an unsafe path.'
+   }
+   if($ArtifactKind -eq 'Portable' -and @($entries | Where-Object { $_ -ceq "current/$MainExe" }).Count -ne 1)
+   {
+      throw "Portable archive is missing its application at current/$MainExe."
    }
    if(@($entries | Where-Object { $_ -ceq $executable }).Count -ne 1)
    {

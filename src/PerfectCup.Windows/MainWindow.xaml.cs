@@ -38,6 +38,7 @@ public sealed partial class MainWindow : Window, IDisposable
    private readonly List<(Guid Uuid, string Label)> _rawCharacteristicItems = BuildRawCharacteristicItems();
    private TrayFlyoutWindow? _trayFlyout;
    private SimulatedEmberTransport? _simulatedTransport;
+   private string _lastMugName = "";
    private bool _suppressTargetChange;
    private bool _allowClose;
    private bool _disposed;
@@ -200,7 +201,7 @@ public sealed partial class MainWindow : Window, IDisposable
          return _simulatedTransport;
       }
 
-      return new WinRtEmberBluetoothTransport(DispatcherQueue);
+      return new WinRtEmberBluetoothTransport(action => DispatcherQueue.TryEnqueue(() => action()));
    }
 
 
@@ -265,7 +266,7 @@ public sealed partial class MainWindow : Window, IDisposable
       if(_controller.IsSimulated)
       {
          _simulatedTransport = null;
-         await _controller.SwitchTransportAsync(new WinRtEmberBluetoothTransport(DispatcherQueue));
+         await _controller.SwitchTransportAsync(new WinRtEmberBluetoothTransport(action => DispatcherQueue.TryEnqueue(() => action())));
       }
       else
       {
@@ -422,9 +423,10 @@ public sealed partial class MainWindow : Window, IDisposable
          LedHexBox.Text = _controller.LedColor.ToHex();
       }
 
-      if(string.IsNullOrWhiteSpace(MugNameBox.Text) && !string.IsNullOrWhiteSpace(_controller.MugName))
+      if(!string.Equals(_lastMugName, _controller.MugName, StringComparison.Ordinal))
       {
-         MugNameBox.Text = _controller.MugName;
+         _lastMugName = _controller.MugName;
+         MugNameBox.Text = _lastMugName;
       }
    }
 
@@ -789,7 +791,11 @@ public sealed partial class MainWindow : Window, IDisposable
 
 
    /// <summary>Toggles DSK/UDSK visibility in the local inspector table.</summary>
-   private void RevealSecrets_Click(object sender, RoutedEventArgs e) => RebuildStateInspector();
+   private void RevealSecrets_Click(object sender, RoutedEventArgs e)
+   {
+      RawHexBox.Text = "";
+      RebuildStateInspector();
+   }
 
 
 
@@ -802,7 +808,14 @@ public sealed partial class MainWindow : Window, IDisposable
          return;
       }
 
-      string? hex = await _controller.ReadRawCharacteristicAsync(_rawCharacteristicItems[index].Uuid);
+      Guid uuid = _rawCharacteristicItems[index].Uuid;
+      string? hex = await _controller.ReadRawCharacteristicAsync(uuid);
+      if((uuid == EmberUuids.Dsk || uuid == EmberUuids.Udsk) && RevealSecretsCheckBox.IsChecked != true)
+      {
+         RawHexBox.Text = "";
+         return;
+      }
+
       if(hex is not null)
       {
          RawHexBox.Text = hex;

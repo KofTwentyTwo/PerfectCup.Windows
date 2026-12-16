@@ -7,6 +7,7 @@ using System.Globalization;
 using System.Reflection;
 using KofTwentyTwo.AppKit;
 using KofTwentyTwo.AppKit.Logging;
+using PerfectCup.Windows.Bluetooth;
 
 
 namespace PerfectCup.Windows.Cli;
@@ -30,7 +31,8 @@ internal static class CliApp
       TextWriter output,
       TextWriter error,
       Func<bool, IEmberBluetoothTransport>? transportFactory = null,
-      TimeProvider? time = null)
+      TimeProvider? time = null,
+      Func<TimeSpan, Task>? delay = null)
    {
       ArgumentNullException.ThrowIfNull(args);
       ArgumentNullException.ThrowIfNull(output);
@@ -57,7 +59,7 @@ internal static class CliApp
          "rename" => await RenameAsync(args[1..], output, error, factory, effectiveTime),
          "sync-clock" => await SyncClockAsync(args[1..], output, error, factory, effectiveTime),
          "battery-history" => await BatteryHistoryAsync(args[1..], output, error, factory, effectiveTime),
-         "battery-test" => await BatteryTestAsync(args[1..], output, error, factory, effectiveTime),
+         "battery-test" => await BatteryTestAsync(args[1..], output, error, factory, effectiveTime, delay ?? Task.Delay),
          _ => Unknown(args[0], error),
       };
    }
@@ -80,7 +82,7 @@ internal static class CliApp
            perfectcup-windows rename <name> [--simulated]             Rename the mug (1-16 ASCII chars)
            perfectcup-windows sync-clock [--simulated]                Sync mug clock and timezone
            perfectcup-windows battery-history [--json] [--simulated]  Show observed heating endurance history
-           perfectcup-windows battery-test [--reset] [--simulated]    Arm guided battery calibration (or reset history)
+           perfectcup-windows battery-test [--reset] [--simulated]    Monitor a guided calibration until complete (or reset history)
            perfectcup-windows --version                               Print the version and commit
            perfectcup-windows --help                                  Show this help
          """;
@@ -89,7 +91,7 @@ internal static class CliApp
 
    /// <summary>Selects <see cref="SimulatedEmberTransport"/> or the Windows BLE transport.</summary>
    private static IEmberBluetoothTransport CreateDefaultTransport(bool simulated)
-      => simulated ? new SimulatedEmberTransport() : new CliBluetoothTransport();
+      => simulated ? new SimulatedEmberTransport() : new WinRtEmberBluetoothTransport();
 
 
 
@@ -117,8 +119,10 @@ internal static class CliApp
       }
 
       await using EmberMugController controller = CreateController(factory(simulated), time);
-      await controller.StartScanAsync();
-      await controller.StopScanAsync();
+      if(!await ScanForMugsAsync(controller, error))
+      {
+         return Failure;
+      }
 
       if(controller.DiscoveredMugs.Count == 0)
       {
@@ -201,7 +205,7 @@ internal static class CliApp
          return UsageError;
       }
 
-      if(celsius < TemperaturePreset.MinCelsius || celsius > TemperaturePreset.MaxCelsius)
+      if(celsius is not (>= TemperaturePreset.MinCelsius and <= TemperaturePreset.MaxCelsius))
       {
          error.WriteLine($"Target temperature must be between {TemperaturePreset.MinCelsius} and {TemperaturePreset.MaxCelsius} °C (120 to 145 °F).");
          return Failure;
@@ -214,9 +218,7 @@ internal static class CliApp
       }
 
       await controller.SetTargetTemperatureCelsiusAsync(celsius);
-      output.WriteLine(controller.StatusMessage);
-      await controller.DisconnectAsync();
-      return Success;
+      return await FinishWriteAsync(controller, output, error);
    }
 
 
@@ -242,9 +244,7 @@ internal static class CliApp
       }
 
       await controller.SetTargetTemperatureCelsiusAsync(0);
-      output.WriteLine(controller.StatusMessage);
-      await controller.DisconnectAsync();
-      return Success;
+      return await FinishWriteAsync(controller, output, error);
    }
 
 
@@ -282,9 +282,7 @@ internal static class CliApp
       }
 
       await controller.SetTemperatureUnitAsync(unit.Value);
-      output.WriteLine(controller.StatusMessage);
-      await controller.DisconnectAsync();
-      return Success;
+      return await FinishWriteAsync(controller, output, error);
    }
 
 
@@ -316,9 +314,7 @@ internal static class CliApp
       }
 
       await controller.SetLedColorAsync(color);
-      output.WriteLine(controller.StatusMessage);
-      await controller.DisconnectAsync();
-      return Success;
+      return await FinishWriteAsync(controller, output, error);
    }
 
 
@@ -350,9 +346,7 @@ internal static class CliApp
       }
 
       await controller.SetMugNameAsync(remaining[0]);
-      output.WriteLine(controller.StatusMessage);
-      await controller.DisconnectAsync();
-      return Success;
+      return await FinishWriteAsync(controller, output, error);
    }
 
 
@@ -378,9 +372,7 @@ internal static class CliApp
       }
 
       await controller.SyncDateTimeAsync();
-      output.WriteLine(controller.StatusMessage);
-      await controller.DisconnectAsync();
-      return Success;
+      return await FinishWriteAsync(controller, output, error);
    }
 
 
@@ -444,7 +436,8 @@ internal static class CliApp
       TextWriter output,
       TextWriter error,
       Func<bool, IEmberBluetoothTransport> factory,
-      TimeProvider time)
+      TimeProvider time,
+      Func<TimeSpan, Task> delay)
    {
       bool reset = false;
       bool simulated = false;
@@ -473,17 +466,64 @@ internal static class CliApp
 
       if(reset)
       {
-         _ = controller.ResetBatteryEnduranceHistory();
-         output.WriteLine(controller.StatusMessage);
+         bool saved = controller.ResetBatteryEnduranceHistory();
+         (saved ? output : error).WriteLine(controller.StatusMessage);
+         return saved ? Success : Failure;
       }
-      else
+
+      if(!await controller.StartGuidedCalibrationAsync())
       {
-         _ = await controller.StartGuidedCalibrationAsync();
+         error.WriteLine(controller.StatusMessage);
+         return Failure;
+      }
+
+      output.WriteLine(controller.GuidedCalibrationMessage);
+      if(simulated)
+      {
+         return Success;
+      }
+
+      while(controller.GuidedCalibrationState is GuidedCalibrationState.WaitingForPrep or GuidedCalibrationState.Running)
+      {
+         await delay(TimeSpan.FromSeconds(15));
+         await controller.RefreshAllCharacteristicsAsync();
+         if(!controller.IsConnected || !controller.LastBatteryReadSucceeded)
+         {
+            error.WriteLine("Lost battery telemetry during calibration.");
+            return Failure;
+         }
+
          output.WriteLine(controller.GuidedCalibrationMessage);
       }
 
+      return controller.GuidedCalibrationState == GuidedCalibrationState.Completed ? Success : Failure;
+   }
+
+
+
+   /// <summary>Propagates the write outcome before disconnect clears the status.</summary>
+   private static async Task<int> FinishWriteAsync(EmberMugController controller, TextWriter output, TextWriter error)
+   {
+      bool success = controller.LastWriteSucceeded;
+      (success ? output : error).WriteLine(controller.StatusMessage);
       await controller.DisconnectAsync();
-      return Success;
+      return success ? Success : Failure;
+   }
+
+
+
+   /// <summary>Collects a bounded scan and preserves adapter failures.</summary>
+   private static async Task<bool> ScanForMugsAsync(EmberMugController controller, TextWriter error)
+   {
+      await controller.StartScanAsync();
+      if(!controller.IsScanning)
+      {
+         error.WriteLine(controller.StatusMessage);
+         return false;
+      }
+
+      await controller.StopScanAsync();
+      return true;
    }
 
 
@@ -527,13 +567,15 @@ internal static class CliApp
          }
       }
 
-      if(valueArg is null || !double.TryParse(valueArg, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed))
+      if(valueArg is null || !double.TryParse(valueArg, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed) || !double.IsFinite(parsed))
       {
          error = "Usage: perfectcup-windows set-temp <value> [--unit c|f] [--simulated]";
          return false;
       }
 
-      celsius = fahrenheit ? EmberProtocolCodec.FahrenheitToCelsius(parsed) : parsed;
+      celsius = fahrenheit && parsed is >= 120 and <= 145
+         ? MugDashboardState.DisplayValueToTargetCelsius(parsed, EmberTemperatureUnit.Fahrenheit)
+         : fahrenheit ? double.NaN : parsed;
       return true;
    }
 
@@ -577,8 +619,10 @@ internal static class CliApp
       await controller.LoadPairedDevicesAsync();
       if(controller.DiscoveredMugs.Count == 0)
       {
-         await controller.StartScanAsync();
-         await controller.StopScanAsync();
+         if(!await ScanForMugsAsync(controller, error))
+         {
+            return false;
+         }
       }
 
       if(controller.DiscoveredMugs.Count == 0)

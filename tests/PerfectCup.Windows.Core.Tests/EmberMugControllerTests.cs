@@ -34,6 +34,58 @@ public sealed class EmberMugControllerTests : IDisposable
 
 
 
+   /// <summary>Malformed preferences and non-finite targets cannot reach the mug.</summary>
+   [Fact]
+   public void MalformedPreferencesAndTargets_AreHandled()
+   {
+      var settings = new AppSettings { Presets = [null!] };
+      settings.Sanitize();
+      Assert.Equal(3, settings.Presets.Count);
+      Assert.Throws<ArgumentOutOfRangeException>(() => EmberProtocolCodec.EncodeTargetTemperatureCelsius(double.NaN));
+   }
+
+
+
+   /// <summary>A demo session cannot replace the remembered physical mug.</summary>
+   [Fact]
+   public async Task DemoPreservesPhysicalMug()
+   {
+      var settings = new AppSettings { LastDeviceAddress = 123, LastDeviceName = "White" };
+      await using EmberMugController controller = CreateController(new SimulatedEmberTransport(), settings);
+      await controller.ConnectAsync(SimulatedEmberTransport.DefaultAddress);
+      await controller.SetMugNameAsync("Practice");
+      await controller.DisconnectAsync(clearRememberedDevice: true);
+      Assert.Equal(123UL, settings.LastDeviceAddress);
+      Assert.Equal("White", settings.LastDeviceName);
+   }
+
+
+
+   /// <summary>Physical mug names survive blank reads, device switches and generic advertisements.</summary>
+   [Fact]
+   public async Task PhysicalMugNames_AreRememberedByAddress()
+   {
+      var settings = new AppSettings();
+      StubTransport stub = CreatePopulatedStubTransport();
+      await using EmberMugController controller = CreateController(stub, settings);
+      await controller.ConnectAsync(123);
+      await controller.SetMugNameAsync("White");
+      stub.Characteristics[EmberUuids.MugName] = [0];
+      await controller.RefreshAllCharacteristicsAsync();
+      Assert.Equal("White", controller.MugName);
+      await controller.DisconnectAsync();
+      await controller.ConnectAsync(456);
+      await controller.SetMugNameAsync("Black");
+      var next = new StubTransport();
+      await using EmberMugController restarted = CreateController(next, settings);
+      next.EmitDiscovery(new DiscoveredMug(123, "Ember Ceramic Mug", -60, true, EmberModelInfo.Unknown, [], null, "", DateTimeOffset.UtcNow));
+      Assert.Equal("White", restarted.SelectedMug!.LocalName);
+      await controller.DisconnectAsync(clearRememberedDevice: true);
+      Assert.Equal(0UL, settings.LastDeviceAddress);
+   }
+
+
+
    /// <summary>Constructor validates every required dependency.</summary>
    [Fact]
    public void Constructor_ValidatesArguments()
@@ -340,9 +392,15 @@ public sealed class EmberMugControllerTests : IDisposable
       string? tempHex = await controller.ReadRawCharacteristicAsync(EmberUuids.CurrentTemperature);
       Assert.NotNull(tempHex);
       Assert.NotNull(await controller.ReadRawCharacteristicAsync(EmberUuids.Dsk));
+      GattCharacteristicSnapshot secret = controller.GattCharacteristics.First(row => row.CharacteristicUuid == EmberUuids.Dsk);
+      Assert.Equal("[REDACTED]", secret.DisplayHex);
+      Assert.Equal("[REDACTED]", secret.DisplayValue);
       Assert.Null(await controller.ReadRawCharacteristicAsync(Guid.NewGuid()));
 
       Assert.False(await controller.WriteRawCharacteristicHexAsync(EmberUuids.TargetTemperature, "NOT-HEX"));
+      Assert.False(await controller.WriteRawCharacteristicHexAsync(EmberUuids.TargetTemperature, "FF FF"));
+      Assert.False(await controller.WriteRawCharacteristicHexAsync(EmberUuids.TargetTemperature, "00"));
+      Assert.False(await controller.WriteRawCharacteristicHexAsync(EmberUuids.MugName, "00 FF"));
       Assert.True(await controller.WriteRawCharacteristicHexAsync(EmberUuids.TargetTemperature, "76 16"));
       Assert.True(await controller.WriteRawCharacteristicHexAsync(EmberUuids.Udsk, "01 02 03 04"));
       Assert.True(await controller.WriteRawCharacteristicHexAsync(EmberUuids.Acceleration, "0A 0B"));
@@ -413,6 +471,7 @@ public sealed class EmberMugControllerTests : IDisposable
       Assert.True(controller.IsConnected);
 
       await controller.SetTargetTemperatureCelsiusAsync(55.0);
+      Assert.False(await controller.StartGuidedCalibrationAsync());
       await controller.ClaimMugUdskAsync();
       await controller.HandleNotificationAsync(new EmberCharacteristicNotification(EmberUuids.PushEvent, [(byte)EmberPushEventKind.DrinkTemperatureChanged], DateTimeOffset.UtcNow));
       await controller.DisconnectAsync();

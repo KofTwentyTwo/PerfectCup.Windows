@@ -4,7 +4,8 @@
  */
 
 using System.Runtime.InteropServices.WindowsRuntime;
-using Microsoft.UI.Dispatching;
+using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 using Windows.Devices.Bluetooth;
 using Windows.Devices.Bluetooth.Advertisement;
 using Windows.Devices.Bluetooth.GenericAttributeProfile;
@@ -17,11 +18,14 @@ namespace PerfectCup.Windows.Bluetooth;
 
 /// <summary>
 /// Windows Runtime Bluetooth Low Energy implementation of <see cref="IEmberBluetoothTransport"/>.
-/// Marshals discovery, notification, and disconnect callbacks onto the WinUI <see cref="DispatcherQueue"/>.
+/// Dispatches live events to WinUI or collects a bounded headless scan for the CLI.
 /// </summary>
+[ExcludeFromCodeCoverage(Justification = "WinRT adapter requires a Bluetooth radio. Both hosts test the controller using transport fakes.")]
 public sealed class WinRtEmberBluetoothTransport : IEmberBluetoothTransport
 {
-   private readonly DispatcherQueue _dispatcher;
+   private readonly Action<Action>? _dispatcher;
+   private readonly ConcurrentQueue<DiscoveredMug> _pending = new();
+   private string? _scanError;
    private readonly Dictionary<Guid, GattCharacteristic> _characteristicsByUuid = [];
    private readonly List<GattDeviceService> _openServices = [];
    private readonly List<GattCharacteristic> _subscribedCharacteristics = [];
@@ -36,9 +40,8 @@ public sealed class WinRtEmberBluetoothTransport : IEmberBluetoothTransport
 
 
    /// <summary>Creates a WinRT BLE transport dispatching callbacks onto <paramref name="dispatcher"/>.</summary>
-   public WinRtEmberBluetoothTransport(DispatcherQueue dispatcher)
+   public WinRtEmberBluetoothTransport(Action<Action>? dispatcher = null)
    {
-      ArgumentNullException.ThrowIfNull(dispatcher);
       _dispatcher = dispatcher;
    }
 
@@ -137,7 +140,22 @@ public sealed class WinRtEmberBluetoothTransport : IEmberBluetoothTransport
       _intentionalStopScan = false;
       _watcher = watcher;
       IsScanning = true;
+      _scanError = null;
       watcher.Start();
+      if(_dispatcher is null)
+      {
+         await Task.Delay(TimeSpan.FromSeconds(5), cancellationToken);
+         StopWatcherInternal();
+         if(_scanError is not null)
+         {
+            throw new InvalidOperationException(_scanError);
+         }
+
+         while(_pending.TryDequeue(out DiscoveredMug? discovered))
+         {
+            DeviceDiscovered?.Invoke(this, new DiscoveredMugEventArgs(discovered));
+         }
+      }
    }
 
 
@@ -236,8 +254,11 @@ public sealed class WinRtEmberBluetoothTransport : IEmberBluetoothTransport
          throw new InvalidOperationException("Connected device does not expose Ember GATT characteristics.");
       }
 
-      await TrySubscribeAsync(EmberUuids.PushEvent, cancellationToken);
-      await TrySubscribeAsync(EmberUuids.Statistics, cancellationToken);
+      if(_dispatcher is not null)
+      {
+         await TrySubscribeAsync(EmberUuids.PushEvent, cancellationToken);
+         await TrySubscribeAsync(EmberUuids.Statistics, cancellationToken);
+      }
    }
 
 
@@ -542,7 +563,14 @@ public sealed class WinRtEmberBluetoothTransport : IEmberBluetoothTransport
          ManufacturerDataHex: EmberProtocolCodec.FormatHex(manufacturerBytes),
          LastSeenUtc: DateTimeOffset.UtcNow);
 
-      _dispatcher.TryEnqueue(() => DeviceDiscovered?.Invoke(this, new DiscoveredMugEventArgs(discovered)));
+      if(_dispatcher is null)
+      {
+         _pending.Enqueue(discovered);
+      }
+      else
+      {
+         _dispatcher(() => DeviceDiscovered?.Invoke(this, new DiscoveredMugEventArgs(discovered)));
+      }
    }
 
 
@@ -571,7 +599,8 @@ public sealed class WinRtEmberBluetoothTransport : IEmberBluetoothTransport
          _ => $"Bluetooth scan stopped ({args.Error}).",
       };
 
-      _dispatcher.TryEnqueue(() => ScanStopped?.Invoke(this, new ScanStoppedEventArgs(reason, isError)));
+      _scanError = isError ? reason : null;
+      _dispatcher?.Invoke(() => ScanStopped?.Invoke(this, new ScanStoppedEventArgs(reason, isError)));
    }
 
 
@@ -581,7 +610,7 @@ public sealed class WinRtEmberBluetoothTransport : IEmberBluetoothTransport
    {
       if(sender.ConnectionStatus == BluetoothConnectionStatus.Disconnected && !_intentionalDisconnect)
       {
-         _dispatcher.TryEnqueue(() => ConnectionLost?.Invoke(this, new ConnectionLostEventArgs("Bluetooth link disconnected.")));
+         _dispatcher?.Invoke(() => ConnectionLost?.Invoke(this, new ConnectionLostEventArgs("Bluetooth link disconnected.")));
       }
    }
 
@@ -623,7 +652,7 @@ public sealed class WinRtEmberBluetoothTransport : IEmberBluetoothTransport
    {
       byte[] payload = ReadBufferBytes(args.CharacteristicValue);
       var notification = new EmberCharacteristicNotification(sender.Uuid, payload, DateTimeOffset.UtcNow);
-      _dispatcher.TryEnqueue(() => CharacteristicNotified?.Invoke(this, new CharacteristicNotificationEventArgs(notification)));
+      _dispatcher?.Invoke(() => CharacteristicNotified?.Invoke(this, new CharacteristicNotificationEventArgs(notification)));
    }
 
 

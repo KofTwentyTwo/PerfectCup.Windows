@@ -47,7 +47,7 @@ public sealed class BatteryEnduranceTracker
    public const double MaxRefillTempDropCelsius = 4.0;
 
    private readonly BatteryEnduranceStore _store;
-   private readonly BatteryEnduranceStoreData _data;
+   private BatteryEnduranceStoreData _data;
    private ActiveSession? _activeSession;
    private string _guidedMugKey = "";
    private double _guidedTargetCelsius = CalibrationTargetCelsius;
@@ -218,7 +218,7 @@ public sealed class BatteryEnduranceTracker
    /// <summary>Invalidates any in-progress session when the mug disconnects.</summary>
    public void HandleDisconnect()
    {
-      if(_activeSession is { Kind: BatteryEnduranceTrialKind.GuidedCalibration })
+      if(GuidedState is GuidedCalibrationState.Running or GuidedCalibrationState.WaitingForPrep)
       {
          GuidedState = GuidedCalibrationState.Invalidated;
          GuidedStatusMessage = "Guided calibration invalidated: mug disconnected before cutoff.";
@@ -253,6 +253,13 @@ public sealed class BatteryEnduranceTracker
 
       if(_activeSession is not null)
       {
+         if(_activeSession.Kind == BatteryEnduranceTrialKind.GuidedCalibration && heaterActive && targetTempCelsius != _guidedTargetCelsius)
+         {
+            InvalidateActiveSession("target temperature changed");
+            return null;
+         }
+
+         hasLiquid |= !heaterActive && liquidState == EmberLiquidState.WarmNoTempControl;
          return AdvanceActiveSession(mugKey, effectiveName, timestampUtc, currentTempCelsius, hasLiquid, heaterActive, batteryInfo);
       }
 
@@ -289,8 +296,7 @@ public sealed class BatteryEnduranceTracker
          return false;
       }
 
-      _data.Trials.Add(trial);
-      return _store.Save(_data);
+      return SaveChanges(data => data.Trials.Add(trial));
    }
 
 
@@ -303,20 +309,27 @@ public sealed class BatteryEnduranceTracker
          return false;
       }
 
-      for(int index = _data.Trials.Count - 1; index >= 0; index--)
-      {
-         if(string.Equals(_data.Trials[index].MugKey, mugKey, StringComparison.OrdinalIgnoreCase))
-         {
-            _data.Trials.RemoveAt(index);
-         }
-      }
-
       if(_activeSession is not null && string.Equals(_activeSession.MugKey, mugKey, StringComparison.OrdinalIgnoreCase))
       {
          _activeSession = null;
       }
 
-      return _store.Save(_data);
+      if(string.Equals(mugKey, _guidedMugKey, StringComparison.OrdinalIgnoreCase))
+      {
+         CancelGuidedCalibration();
+      }
+
+      return SaveChanges(data => data.Trials = data.Trials.Where(trial => !string.Equals(trial.MugKey, mugKey, StringComparison.OrdinalIgnoreCase)).ToList());
+   }
+
+
+
+   /// <summary>Reload under a per-user lock so a stale desktop session cannot undo a CLI reset.</summary>
+   private bool SaveChanges(Action<BatteryEnduranceStoreData> change)
+   {
+      BatteryEnduranceStoreData? saved = _store.Update(change);
+      _data = saved ?? _data;
+      return saved is not null;
    }
 
 
@@ -349,9 +362,9 @@ public sealed class BatteryEnduranceTracker
          return null;
       }
 
-      if(!heaterActive)
+      if(!heaterActive || targetTempCelsius != _guidedTargetCelsius)
       {
-         GuidedStatusMessage = "Waiting for prep: heater is off; waiting for target temperature.";
+         GuidedStatusMessage = "Waiting for prep: heater is off or set to a different target temperature.";
          return null;
       }
 
@@ -510,7 +523,7 @@ public sealed class BatteryEnduranceTracker
 
 
    /// <summary>Finalizes and persists the active run as a verified endurance trial.</summary>
-   private BatteryEnduranceTrial CompleteActiveSession(string mugName, DateTimeOffset endedUtc, int endBatteryPercent, double elapsedMinutes)
+   private BatteryEnduranceTrial? CompleteActiveSession(string mugName, DateTimeOffset endedUtc, int endBatteryPercent, double elapsedMinutes)
    {
       ActiveSession session = _activeSession!;
       _activeSession = null;
@@ -529,7 +542,17 @@ public sealed class BatteryEnduranceTracker
          PeakBatteryTempCelsius = session.PeakBatteryTempCelsius,
       };
 
-      _ = RecordTrial(trial);
+      if(!RecordTrial(trial))
+      {
+         if(session.Kind == BatteryEnduranceTrialKind.GuidedCalibration)
+         {
+            GuidedState = GuidedCalibrationState.Invalidated;
+            GuidedStatusMessage = "Could not save the calibration result.";
+         }
+
+         return null;
+      }
+
       if(session.Kind == BatteryEnduranceTrialKind.GuidedCalibration)
       {
          GuidedState = GuidedCalibrationState.Completed;

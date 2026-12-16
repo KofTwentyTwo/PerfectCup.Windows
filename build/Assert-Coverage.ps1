@@ -71,6 +71,7 @@ foreach ($name in $Packages)
       foreach ($doc in $reports)
       {
          $package = @($doc.coverage.packages.package) | Where-Object { $_.name -eq $name }
+         if (-not $package -or [double]::Parse($package.'line-rate', [Globalization.CultureInfo]::InvariantCulture) -lt $best) { continue }
          foreach ($class in @($package.classes.class))
          {
             $missed = @($class.lines.line) | Where-Object { $_.hits -eq '0' } | ForEach-Object { $_.number }

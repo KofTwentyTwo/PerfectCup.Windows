@@ -1,3 +1,4 @@
+---
 # Gitea release pipeline for PerfectCup.Windows (all CI/CD runs exclusively on git.kof22.com).
 # Pushing a protected v* tag on main verifies signing configuration, runs all build/test/100%
 # coverage/fuzz/format gates, publishes unpackaged self-contained app + single-file CLI,
@@ -7,16 +8,32 @@
 # opens a Gitea PR updating the repository's Scoop bucket manifests (bucket/*.json).
 name: release
 
-on:
+'on':
   push:
     tags: ['v*']
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 jobs:
+  lint:
+    uses: self:KofTwentyTwo/ci-workflows/.gitea/workflows/lint.yaml@6d0b70f5102647adc6d12045aab49001985e37f4
+    with:
+      yamllint: |
+        **/*.yaml
+        **/*.yml
+      json: |
+        global.json
+        docs/security/assurance.json
+  security:
+    uses: self:KofTwentyTwo/ci-workflows/.gitea/workflows/security.yaml@6d0b70f5102647adc6d12045aab49001985e37f4
+    with:
+      sbom: true
   release:
+    needs: [lint, security]
+    permissions:
+      contents: write
+      pull-requests: write
     runs-on: kof-windows-amd64
     timeout-minutes: 90
     env:
@@ -33,6 +50,8 @@ jobs:
       TOKEN: ${{ secrets.PACKAGES_TOKEN || github.token }}
     steps:
       - uses: builtin:checkout
+        with:
+          persist-credentials: false
       - name: Build, sign, verify, publish Gitea release, and update Scoop bucket
         shell: pwsh
         run: pwsh -NoProfile -File ./.gitea/scripts/Release.ps1
