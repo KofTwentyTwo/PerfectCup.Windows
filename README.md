@@ -22,7 +22,7 @@ Download the latest signed installer from **[Releases](https://git.kof22.com/Kof
 | --- | --- | --- |
 | **Installer (EXE)** | Everyday desktop use with automatic per-user updates (no admin rights required) | `perfectcup-windows-stable-Setup.exe` |
 | **Windows Installer (MSI)** | Per-user `.msi` deployments | `perfectcup-windows-stable.msi` |
-| **Portable ZIP** | Extract the whole ZIP and run `perfectcup-windows.exe` at the top level | `perfectcup-windows-stable-Portable.zip` |
+| **Portable ZIP** | Extract the whole ZIP and run `PerfectCup.exe` at the top level | `perfectcup-windows-stable-Portable.zip` |
 | **Command-Line Tool (CLI)** | Scripting and terminal control (`perfectcup-windows.exe`) | `perfectcup-windows-cli-win-x64-<version>.zip` |
 
 Installed builds check for updates automatically and on demand via **Menu → Check for updates**.

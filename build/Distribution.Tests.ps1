@@ -103,7 +103,7 @@ Describe 'PerfectCup distribution manifest generation' `
       $archive = [IO.Compression.ZipFile]::Open($portable, [IO.Compression.ZipArchiveMode]::Create)
       try
       {
-         $null = $archive.CreateEntry('perfectcup-windows.exe')
+         $null = $archive.CreateEntry('PerfectCup.exe')
          $null = $archive.CreateEntry('current/PerfectCup.Windows.exe')
          $null = $archive.CreateEntry('current/App.xbf')
          $null = $archive.CreateEntry('current/PerfectCup.Windows.pri')
@@ -115,7 +115,7 @@ Describe 'PerfectCup distribution manifest generation' `
       try { $null = $archive.CreateEntry('current/MainWindow.xbf') } finally { $archive.Dispose() }
       & $script:Generator -Version 1.2.3 -ArtifactPath $portable -ArtifactKind Portable -OutputDirectory $script:Output
       $manifest = Get-Content "$script:Output/bucket/perfectcup-windows.json" -Raw | ConvertFrom-Json
-      $manifest.shortcuts[0][0] | Should -BeExactly 'perfectcup-windows.exe'
+      $manifest.shortcuts[0][0] | Should -BeExactly 'PerfectCup.exe'
       $manifest.shortcuts[0][1] | Should -Be 'PerfectCup'
       $manifest.PSObject.Properties.Name | Should -Not -Contain 'bin'
    }

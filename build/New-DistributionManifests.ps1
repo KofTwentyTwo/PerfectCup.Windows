@@ -30,8 +30,8 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $artifact = Get-Item -LiteralPath $ArtifactPath
-# Both archives use the app ID at the root. The portable stub launches current/<MainExe>.
-$executable = "$AppId.exe"
+# Velopack names its root execution stub after --packTitle, not the package ID.
+$executable = if($ArtifactKind -eq 'Cli') { "$AppId.exe" } else { 'PerfectCup.exe' }
 $assetName = $artifact.Name
 if($ArtifactKind -eq 'Cli' -and $assetName -cne "$AppId-cli-win-x64-$Version.zip")
 {

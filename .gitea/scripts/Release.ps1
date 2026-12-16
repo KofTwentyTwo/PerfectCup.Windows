@@ -390,9 +390,9 @@ foreach($resource in $requiredResources)
 }
 $shippedOwned = @(
    Join-Path $verifyExtract 'Update.exe'
-   Join-Path $verifyExtract "$appId.exe"
+   Join-Path $verifyExtract 'PerfectCup.exe'
    Join-Path $updateExtract 'lib/app/Squirrel.exe'
-   Join-Path $updateExtract "lib/app/${appId}_ExecutionStub.exe"
+   Join-Path $updateExtract 'lib/app/PerfectCup_ExecutionStub.exe'
    Join-Path $cliExtract 'perfectcup-windows.exe'
    foreach($relative in $ownedBinaries | Where-Object { $_ -like 'publish/app/*' })
    {
