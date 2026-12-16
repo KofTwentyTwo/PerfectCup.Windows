@@ -241,6 +241,16 @@ if(Test-Path publish)
 dotnet publish src/PerfectCup.Windows/PerfectCup.Windows.csproj -c Release -p:Platform=x64 -r win-x64 --self-contained "-p:Version=$version" -p:RestoreLockedMode=true -p:WindowsPackageType=None -p:WindowsAppSDKSelfContained=true -p:PublishTrimmed=false -o publish/app
 dotnet publish src/PerfectCup.Windows.Cli/PerfectCup.Windows.Cli.csproj -c Release -r win-x64 --self-contained "-p:Version=$version" -p:RestoreLockedMode=true -o publish/cli
 
+# A successful Windows App SDK publish can omit the compiled XAML. Fail before signing.
+$requiredResources = @('App.xbf', 'MainWindow.xbf', 'PerfectCup.Windows.pri')
+foreach($resource in $requiredResources)
+{
+   if(-not (Test-Path -LiteralPath (Join-Path 'publish/app' $resource) -PathType Leaf))
+   {
+      throw "Published desktop app is missing $resource."
+   }
+}
+
 # Acquire x64 SignTool + verified Microsoft.ArtifactSigning.Client dlib (EnvironmentCredential only).
 $tools = Join-Path $runnerTemp "ArtifactSigning-$env:GITHUB_RUN_ID-$([guid]::NewGuid().ToString('N'))"
 New-Item -ItemType Directory -Force -Path $tools | Out-Null
@@ -367,6 +377,17 @@ $cliExtract = Join-Path $tools 'verify-cli'
 [IO.Compression.ZipFile]::ExtractToDirectory($portableZip.FullName, $verifyExtract)
 [IO.Compression.ZipFile]::ExtractToDirectory((Join-Path $PWD "release/$($full[0].FileName)"), $updateExtract)
 [IO.Compression.ZipFile]::ExtractToDirectory((Join-Path $PWD "release/$cliZipName"), $cliExtract)
+foreach($resource in $requiredResources)
+{
+   $hash = (Get-FileHash -LiteralPath (Join-Path 'publish/app' $resource)).Hash
+   foreach($folder in @((Join-Path $verifyExtract 'current'), (Join-Path $updateExtract 'lib/app')))
+   {
+      if((Get-FileHash -LiteralPath (Join-Path $folder $resource)).Hash -ne $hash)
+      {
+         throw "The packaged copy of $resource does not match the published desktop app."
+      }
+   }
+}
 $shippedOwned = @(
    Join-Path $verifyExtract 'Update.exe'
    Join-Path $verifyExtract "$appId.exe"

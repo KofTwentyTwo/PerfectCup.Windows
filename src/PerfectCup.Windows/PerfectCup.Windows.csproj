@@ -46,4 +46,16 @@
       <Using Include="PerfectCup.Windows.Core.Mug" />
    </ItemGroup>
 
+   <!-- The unpackaged WinUI build emits the compiled pages and resource index into
+        TargetDir. Include them explicitly in the self-contained publish graph. -->
+   <Target Name="PublishWinUIResources" AfterTargets="ComputeFilesToPublish">
+      <ItemGroup>
+         <WinUIResource Include="$(TargetDir)*.xbf;$(TargetDir)$(AssemblyName).pri" />
+         <ResolvedFileToPublish Include="@(WinUIResource)">
+            <RelativePath>%(WinUIResource.Filename)%(WinUIResource.Extension)</RelativePath>
+            <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+         </ResolvedFileToPublish>
+      </ItemGroup>
+   </Target>
+
 </Project>

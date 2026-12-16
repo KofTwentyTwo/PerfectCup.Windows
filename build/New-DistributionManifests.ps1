@@ -49,9 +49,15 @@ try
    {
       throw 'Archive contains an unsafe path.'
    }
-   if($ArtifactKind -eq 'Portable' -and @($entries | Where-Object { $_ -ceq "current/$MainExe" }).Count -ne 1)
+   if($ArtifactKind -eq 'Portable')
    {
-      throw "Portable archive is missing its application at current/$MainExe."
+      foreach($required in @($MainExe, 'App.xbf', 'MainWindow.xbf', 'PerfectCup.Windows.pri'))
+      {
+         if(@($entries | Where-Object { $_ -ceq "current/$required" }).Count -ne 1)
+         {
+            throw "Portable archive must contain exactly one current/$required."
+         }
+      }
    }
    if(@($entries | Where-Object { $_ -ceq $executable }).Count -ne 1)
    {
