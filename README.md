@@ -147,7 +147,7 @@ For a guided battery test, charge the mug to at least 90%, fill it and run `perf
 
 ## Contributing & building from source
 
-Contributions are welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) for prerequisites, building from source, running tests, and pull request guidelines.
+PerfectCup is a Product tier app adopting the [KofTwentyTwo standards](https://git.kof22.com/KofTwentyTwo/standards) v1.2.1. See [CONTRIBUTING.md](CONTRIBUTING.md) for prerequisites, building from source, running tests, and pull request guidelines.
 
 ## License and credits
 

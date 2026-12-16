@@ -49,7 +49,10 @@ with the same Azure Artifact Signing identity during `vpk pack`.
 
 1. Before running signing tools, `Release.ps1` verifies that `nuget.exe` and
    `Azure.CodeSigning.Dlib.dll` carry valid Microsoft Corporation Authenticode signatures.
-2. Before creating the Gitea release, `Release.ps1` extracts the portable ZIP and verifies
+2. Before creating the Gitea release, `Release.ps1` extracts the portable ZIP, full update package and CLI ZIP. It checks the update feed hash and verifies
    `Setup.exe`, the per-user `.msi`, `Update.exe`, every owned `.exe`/`.dll`, and
    `perfectcup-windows.exe` with `signtool verify /pa /all /v` and `Get-AuthenticodeSignature`
    (`Status == Valid`, non-null RFC 3161 `TimeStamperCertificate`, and expected publisher subject).
+3. A CycloneDX 1.6 inventory for each installer, ZIP and update package lists the resolved
+   .NET runtime dependencies and identifies the file by its final SHA-256 hash. The
+   inventories are included in `SHA256SUMS`. They do not include cosign attestations.

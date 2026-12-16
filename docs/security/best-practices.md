@@ -6,7 +6,7 @@
 - **Owner:** James Maes (`@KofTwentyTwo`)
 - **Last reviewed:** 2026-12-12
 - **Next review:** 2027-03-12 (within 90 days)
-- **Enrollment status:** Pending initial public repository creation on `git.kof22.com`, mirror sync to GitHub, and registration at <https://www.bestpractices.dev/en>. Once registered, update `badge.projectUrl` in `docs/security/assurance.json` and add the real linked badge to `README.md`.
+- **Enrollment status:** The public repository and GitHub mirror are live. Pending registration at <https://www.bestpractices.dev/en>. Once registered, update `badge.projectUrl` in `docs/security/assurance.json` and add the real linked badge to `README.md`.
 
 ## Criterion evidence (pre-publication baseline)
 

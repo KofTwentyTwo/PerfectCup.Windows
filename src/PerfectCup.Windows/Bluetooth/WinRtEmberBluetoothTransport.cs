@@ -3,9 +3,9 @@
  * SPDX-License-Identifier: MIT
  */
 
-using System.Runtime.InteropServices.WindowsRuntime;
 using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.InteropServices.WindowsRuntime;
 using Windows.Devices.Bluetooth;
 using Windows.Devices.Bluetooth.Advertisement;
 using Windows.Devices.Bluetooth.GenericAttributeProfile;

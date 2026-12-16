@@ -74,6 +74,23 @@ Describe 'PerfectCup distribution manifest generation' `
       Test-Path $script:Output | Should -BeFalse
    }
 
+   It 'binds each dependency inventory to the final archive and distinguishes CLI from desktop' `
+   {
+      $generator = Join-Path $PSScriptRoot 'New-ReleaseInventory.ps1'
+      $deps = Join-Path $script:Root 'test.deps.json'
+      Set-Content -LiteralPath $deps -Value '{"libraries":{"Example/1.2.3":{"type":"package"}}}'
+      & $generator -Artifact $script:Artifact -Dependencies $deps -Version 1.2.3
+      $bom = Get-Content "$script:Artifact.cdx.json" -Raw | ConvertFrom-Json
+      $bom.specVersion | Should -Be '1.6'
+      $bom.metadata.component.hashes[0].content | Should -Be (Get-FileHash $script:Artifact).Hash
+      $bom.components.Count | Should -Be 1
+      $bom.components[0].purl | Should -BeExactly 'pkg:nuget/Example@1.2.3'
+      & $generator -Artifact $script:Artifact -Dependencies $deps -Version 1.2.3 -IncludeVelopack
+      (Get-Content "$script:Artifact.cdx.json" -Raw | ConvertFrom-Json).components.Count | Should -Be 2
+      Set-Content -LiteralPath $deps -Value '{"libraries":{}}'
+      { & $generator -Artifact $script:Artifact -Dependencies $deps -Version 1.2.3 } | Should -Throw '*Missing runtime dependency graph*'
+   }
+
    It 'does not write during WhatIf' `
    {
       & $script:Generator -Version 1.2.3 -ArtifactPath $script:Artifact -ArtifactKind Cli -OutputDirectory $script:Output -WhatIf

@@ -2,7 +2,7 @@
    "schemaVersion": 1,
    "badge": {
       "applicability": "required",
-      "reason": "Public open-source Product repository; OpenSSF Best Practices enrollment is pending initial repository publication on git.kof22.com and mirror sync to GitHub.",
+      "reason": "Public open-source Product repository; OpenSSF Best Practices enrollment is pending registration.",
       "projectUrl": null,
       "evidence": "docs/security/best-practices.md"
    },

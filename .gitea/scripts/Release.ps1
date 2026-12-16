@@ -170,6 +170,11 @@ if([string]::IsNullOrWhiteSpace($env:TOKEN))
    throw 'Missing Gitea release token (PACKAGES_TOKEN or GITHUB_TOKEN).'
 }
 
+# Keep credentials out of restore, tests and tools that do not need them.
+$signingSecret = $env:AZURE_CLIENT_SECRET
+$releaseToken = $env:TOKEN
+Remove-Item Env:AZURE_CLIENT_SECRET, Env:TOKEN
+
 # Releases are cut from main only.
 git fetch --quiet origin refs/heads/main:refs/remotes/origin/main
 if((git rev-parse --is-shallow-repository) -eq 'true')
@@ -269,6 +274,11 @@ $metadata = Join-Path $tools 'metadata.json'
    )
 } | ConvertTo-Json | Set-Content -LiteralPath $metadata -Encoding utf8
 
+# Install all tools before making the signing credential available.
+$vpkTools = Join-Path $tools 'vpk'
+dotnet tool install vpk --version 1.2.161 --tool-path $vpkTools
+$env:AZURE_CLIENT_SECRET = $signingSecret
+
 # Sign strictly the 7 owned binaries; preserve third-party runtime signatures untouched.
 $ownedBinaries = @(
    'publish/app/PerfectCup.Windows.exe',
@@ -289,8 +299,6 @@ foreach($relative in $ownedBinaries)
 }
 
 # Pack signed Setup.exe, per-user MSI, Portable.zip, and update feed with pinned Velopack 1.2.161.
-$vpkTools = Join-Path $tools 'vpk'
-dotnet tool install vpk --version 1.2.161 --tool-path $vpkTools
 $vpkExe = Join-Path $vpkTools 'vpk.exe'
 $signOne = Join-Path $tools 'sign-one.ps1'
 $signTemplate = @'
@@ -308,7 +316,8 @@ $signTemplate.Replace('@@TOOL@@', $signtool.FullName).Replace('@@DLIB@@', $dlib.
 $exclude = '(?i)[\\/](?!(?:Squirrel\.exe|.*_ExecutionStub\.exe)$)[^\\/]+$'
 $env:VELOPACK_TEMP = Join-Path $tools 'k22-velopack'
 $env:VPK_MSI = 'true'
-& $vpkExe pack --runtime win-x64 --packId $appId --packVersion $version --packDir publish/app --mainExe PerfectCup.Windows.exe --channel $channel --icon src/PerfectCup.Windows/Assets/Brand/app.ico --outputDir Releases --instLocation PerUser --signTemplate "pwsh -NoProfile -NonInteractive -File `"$signOne`" `"{{file}}`"" --signExclude $exclude
+& $vpkExe pack --runtime win-x64 --packId $appId --packTitle PerfectCup --packAuthors "James Maes" --packVersion $version --packDir publish/app --mainExe PerfectCup.Windows.exe --channel $channel --icon src/PerfectCup.Windows/Assets/Brand/app.ico --outputDir Releases --instLocation PerUser --signTemplate "pwsh -NoProfile -NonInteractive -File `"$signOne`" `"{{file}}`"" --signExclude $exclude
+Remove-Item Env:AZURE_CLIENT_SECRET
 
 if(Test-Path release)
 {
@@ -380,6 +389,16 @@ foreach($binary in $shippedOwned)
    }
 }
 
+# Bind one CycloneDX inventory to each application artifact, including the bundled CLI.
+$cliDeps = Get-ChildItem -LiteralPath 'src/PerfectCup.Windows.Cli/bin/Release' -Recurse -Filter 'perfectcup-windows.deps.json' |
+   Where-Object { $_.Directory.Name -eq 'win-x64' } | Select-Object -First 1
+foreach($artifact in @(Get-ChildItem -LiteralPath release -File | Where-Object Extension -In '.exe', '.msi', '.zip', '.nupkg'))
+{
+   $isCli = $artifact.Name -eq $cliZipName
+   $depsFile = if($isCli) { $cliDeps.FullName } else { 'publish/app/PerfectCup.Windows.deps.json' }
+   & ./build/New-ReleaseInventory.ps1 -Artifact $artifact.FullName -Dependencies $depsFile -Version $version -IncludeVelopack:(!$isCli)
+}
+
 # Write SHA256SUMS over every asset and publish immutable draft-then-publish Gitea release.
 $releaseFiles = @(Get-ChildItem -LiteralPath release -File | Sort-Object Name)
 $sumsPath = Join-Path $tools 'SHA256SUMS'
@@ -387,7 +406,7 @@ $releaseFiles | ForEach-Object { '{0}  {1}' -f (Get-FileHash -LiteralPath $_.Ful
    Set-Content -LiteralPath $sumsPath -Encoding ascii
 
 $api = "$env:GITHUB_SERVER_URL/api/v1/repos/$env:GITHUB_REPOSITORY"
-$headers = @{ Authorization = "token $env:TOKEN" }
+$headers = @{ Authorization = "token $releaseToken" }
 $notes = @"
 ## PerfectCup for Windows $version
 
@@ -420,5 +439,5 @@ if(-not $prerelease)
          choco pack $spec.FullName --outputdirectory artifacts/distribution
       }
    }
-   Publish-ScoopBucketPullRequest -Version $version -Tag $tag -ApiBase $api -Headers $headers -Token $env:TOKEN
+   Publish-ScoopBucketPullRequest -Version $version -Tag $tag -ApiBase $api -Headers $headers -Token $releaseToken
 }
