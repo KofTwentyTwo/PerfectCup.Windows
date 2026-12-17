@@ -48,9 +48,9 @@ via `GiteaUpdateService` (`Velopack.Sources.GiteaSource`). `Directory.Build.prop
    enrollment.
 3. **Azure Artifact Signing settings on Gitea:** Configure the Entra signing app variables
    and secret documented in [docs/release-signing.md](release-signing.md).
-4. **Release / Scoop PR token:** Ensure `PACKAGES_TOKEN` (or the job `GITHUB_TOKEN`) has
-   permission to create releases, push `packaging/v*` branches, and open PRs on
-   `KofTwentyTwo/PerfectCup.Windows`.
+4. The release job uses the repository job token (`github.token`) with `contents: write`
+   and `pull-requests: write` to publish a release and update the Scoop bucket. Package
+   registry credentials cannot create repository releases.
 
 ## Cutting a release
 

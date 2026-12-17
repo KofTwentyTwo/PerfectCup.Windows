@@ -48,7 +48,7 @@ jobs:
       ARTIFACT_SIGNING_ACCOUNT: ${{ vars.ARTIFACT_SIGNING_ACCOUNT }}
       ARTIFACT_SIGNING_PROFILE: ${{ vars.ARTIFACT_SIGNING_PROFILE }}
       ARTIFACT_SIGNING_SUBJECT: ${{ vars.ARTIFACT_SIGNING_SUBJECT }}
-      TOKEN: ${{ secrets.PACKAGES_TOKEN || github.token }}
+      TOKEN: ${{ github.token }}
     steps:
       - uses: builtin:checkout
         with:

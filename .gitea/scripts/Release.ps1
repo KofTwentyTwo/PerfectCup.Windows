@@ -167,7 +167,7 @@ $appId = if($prerelease) { 'perfectcup-windows-dev' } else { 'perfectcup-windows
 pwsh -NoProfile -File ./build/Assert-ReleaseSigning.ps1 -RequireClientSecret
 if([string]::IsNullOrWhiteSpace($env:TOKEN))
 {
-   throw 'Missing Gitea release token (PACKAGES_TOKEN or GITHUB_TOKEN).'
+   throw 'Missing repository job token for Gitea release publication.'
 }
 
 # Keep credentials out of restore, tests and tools that do not need them.

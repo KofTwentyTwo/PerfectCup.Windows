@@ -39,6 +39,15 @@ jobs:
    foreach($name in $script:Settings.Keys) { $script:OldSettings[$name] = [Environment]::GetEnvironmentVariable($name) }
 }
 
+Describe 'Release publication' {
+   It 'uses the repository job token instead of package credentials' {
+      $workflow = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../.gitea/workflows/release.yaml') -Raw
+      $workflow | Should -Match ([regex]::Escape('TOKEN: ${{ github.token }}'))
+      $workflow | Should -Not -Match 'PACKAGES_TOKEN'
+      $workflow | Should -Match 'contents: write'
+   }
+}
+
 AfterAll `
 {
    foreach($name in $script:OldSettings.Keys) { [Environment]::SetEnvironmentVariable($name, $script:OldSettings[$name]) }

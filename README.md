@@ -2,7 +2,7 @@
 
 Keep your Ember mug at your favorite temperature from the Windows system tray. Pair it once, leave PerfectCup running, and bring your coffee back to your desk. PerfectCup looks for your mug even if it was out of range when you signed in.
 
-**[Download PerfectCup for Windows x64](https://git.kof22.com/KofTwentyTwo/PerfectCup.Windows/releases/download/v0.2.0/perfectcup-windows-stable-Setup.exe)** · [All releases](https://git.kof22.com/KofTwentyTwo/PerfectCup.Windows/releases) · [Report a problem](https://git.kof22.com/KofTwentyTwo/PerfectCup.Windows/issues)
+**[Download PerfectCup for Windows x64](https://git.kof22.com/KofTwentyTwo/PerfectCup.Windows/releases/download/v0.2.1/perfectcup-windows-stable-Setup.exe)** · [All releases](https://git.kof22.com/KofTwentyTwo/PerfectCup.Windows/releases) · [Report a problem](https://git.kof22.com/KofTwentyTwo/PerfectCup.Windows/issues)
 
 ![PerfectCup Home with the demo mug heating to 135.5 °F, temperature presets and battery history](docs/screenshots/home.png)
 
@@ -10,19 +10,19 @@ Keep your Ember mug at your favorite temperature from the Windows system tray. P
 
 PerfectCup runs on 64-bit Windows 10 (1809 or later) and Windows 11. The desktop app includes its runtime. You need Bluetooth Low Energy for a real mug. Choose **Connect Demo Mug** to try the controls without hardware.
 
-| Download v0.2.0 | How to use it |
+| Download v0.2.1 | How to use it |
 | --- | --- |
-| [Windows setup (EXE)](https://git.kof22.com/KofTwentyTwo/PerfectCup.Windows/releases/download/v0.2.0/perfectcup-windows-stable-Setup.exe) | Recommended. Run the installer, then open **PerfectCup** from Start. |
-| [Windows Installer (MSI)](https://git.kof22.com/KofTwentyTwo/PerfectCup.Windows/releases/download/v0.2.0/perfectcup-windows-stable.msi) | Install for your Windows account using Windows Installer. |
-| [Portable desktop app (ZIP)](https://git.kof22.com/KofTwentyTwo/PerfectCup.Windows/releases/download/v0.2.0/perfectcup-windows-stable-Portable.zip) | Extract everything and open `PerfectCup.exe` in the top folder. |
-| [Command-line tool (ZIP)](https://git.kof22.com/KofTwentyTwo/PerfectCup.Windows/releases/download/v0.2.0/perfectcup-windows-cli-win-x64-0.2.0.zip) | Extract the executable and run `.\perfectcup-windows.exe --help` in PowerShell. |
+| [Windows setup (EXE)](https://git.kof22.com/KofTwentyTwo/PerfectCup.Windows/releases/download/v0.2.1/perfectcup-windows-stable-Setup.exe) | Recommended. Run the installer, then open **PerfectCup** from Start. |
+| [Windows Installer (MSI)](https://git.kof22.com/KofTwentyTwo/PerfectCup.Windows/releases/download/v0.2.1/perfectcup-windows-stable.msi) | Install for your Windows account using Windows Installer. |
+| [Portable desktop app (ZIP)](https://git.kof22.com/KofTwentyTwo/PerfectCup.Windows/releases/download/v0.2.1/perfectcup-windows-stable-Portable.zip) | Extract everything and open `PerfectCup.exe` in the top folder. |
+| [Command-line tool (ZIP)](https://git.kof22.com/KofTwentyTwo/PerfectCup.Windows/releases/download/v0.2.1/perfectcup-windows-cli-win-x64-0.2.1.zip) | Extract the executable and run `.\perfectcup-windows.exe --help` in PowerShell. |
 
 Release files are hosted on Gitea. The [GitHub mirror](https://github.com/KofTwentyTwo/PerfectCup.Windows) carries the source. Check **Menu → Check for updates** in an installed copy.
 
 <details>
 <summary>Verify a download</summary>
 
-Check that Windows reports a valid signature from James Maes and compare the SHA-256 hash with [SHA256SUMS](https://git.kof22.com/KofTwentyTwo/PerfectCup.Windows/releases/download/v0.2.0/SHA256SUMS).
+Check that Windows reports a valid signature from James Maes and compare the SHA-256 hash with [SHA256SUMS](https://git.kof22.com/KofTwentyTwo/PerfectCup.Windows/releases/download/v0.2.1/SHA256SUMS).
 
 ```powershell
 Get-AuthenticodeSignature .\perfectcup-windows-stable-Setup.exe | Format-List Status, SignerCertificate, TimeStamperCertificate
