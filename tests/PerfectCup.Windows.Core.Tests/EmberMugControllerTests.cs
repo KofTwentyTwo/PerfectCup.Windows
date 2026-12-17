@@ -513,6 +513,11 @@ public sealed class EmberMugControllerTests : IDisposable
       var radio = new StubTransport();
       await using var mugs = new MugConnections(CreateController(radio, settings), settings, () => throw new InvalidOperationException());
       await mugs.PollAsync();
+      settings.AutoReconnect = false;
+      radio.Paired = [Paired(8)];
+      await mugs.PollAsync();
+      Assert.Empty(mugs.Active.DiscoveredMugs);
+      settings.AutoReconnect = true;
       radio.Paired = [Paired(1), Paired(2), Paired(1), Paired(3) with { IsPaired = false }, Paired(0)];
       radio.Offline.UnionWith([1, 2]);
       await mugs.PollAsync();

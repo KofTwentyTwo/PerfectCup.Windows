@@ -433,9 +433,9 @@ $notes = @"
 
 Download **$($setup.Name)** for a per-user install on Windows 10 or 11 (x64). Open Devices to pair your mug or try Connect Demo Mug.
 
-PerfectCup now reconnects to Windows-paired mugs when they come into range. To monitor several, choose **Menu → Preferences → Keep multiple mugs connected** and use the header to switch controls.
+PerfectCup now reconnects to Windows-paired mugs when they come into range. To monitor several, choose **Menu > Preferences > Keep multiple mugs connected** and use the header to switch controls.
 
-Choose **Menu → Notifications** to mute alerts or adjust the low-battery threshold. A mug that stays low no longer triggers repeated warnings after brief coaster contact or a restart. LED settings now show the color confirmed by your mug.
+Choose **Menu > Notifications** to mute alerts or adjust the low-battery threshold. A mug that stays low no longer triggers repeated warnings after brief coaster contact or a restart. LED settings now show the color confirmed by your mug.
 
 The MSI, portable ZIP and standalone CLI are alternative downloads. The update package and JSON feed are for automatic updates. Verify SHA-256 hashes against SHA256SUMS and check the installer signature before installing.
 "@

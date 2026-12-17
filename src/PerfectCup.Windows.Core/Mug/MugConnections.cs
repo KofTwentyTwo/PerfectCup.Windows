@@ -13,7 +13,6 @@ public sealed class MugConnections(EmberMugController initial, AppSettings setti
 {
    private readonly List<EmberMugController> _others = [];
    private readonly HashSet<ulong> _paused = [];
-   private bool _loadedPaired;
    private readonly SemaphoreSlim _gate = new(1, 1);
    private readonly CancellationTokenSource _shutdown = new();
 
@@ -72,7 +71,7 @@ public sealed class MugConnections(EmberMugController initial, AppSettings setti
             await CloseOthersAsync();
          }
 
-         if((_loadedPaired && !settings.AutoReconnect) || (Active.IsConnected && !settings.ConnectMultipleMugs))
+         if(!settings.AutoReconnect || (Active.IsConnected && !settings.ConnectMultipleMugs))
          {
             return;
          }
@@ -96,7 +95,6 @@ public sealed class MugConnections(EmberMugController initial, AppSettings setti
    {
       // Discovery rows can outlive a Windows pairing. Only use this fresh enumeration.
       IReadOnlyList<DiscoveredMug> paired = await Active.LoadPairedDevicesAsync(token);
-      _loadedPaired = true;
       foreach(DiscoveredMug mug in paired.DistinctBy(item => item.BluetoothAddress)
          .OrderByDescending(item => item.BluetoothAddress == settings.LastDeviceAddress))
       {
