@@ -82,6 +82,35 @@ public class AppTests
 
 
 
+   /// <summary>Verify that the hex field and readback agree after a preset and a custom color.</summary>
+   [Fact]
+   public void Led_MatchesConfirmedColor()
+   {
+      using var session = new AppSession();
+      session.ClickElement("DemoMugButton");
+      session.WaitFor(() => session.FindInApp(cf => cf.ByAutomationId("CurrentTempHeroText")) is { } text
+         && text.Name.Contains("°F", StringComparison.Ordinal) ? text : null, "demo connection");
+      session.WaitForElement("PersonalizationSection").Patterns.ExpandCollapse.Pattern.Expand();
+      session.ClickElement("BlueLedButton");
+      session.WaitFor(() => session.WaitForElement("LedHexBox") is { } box && string.Equals(box.Patterns.Value.Pattern.Value.Value, "#2563EB", StringComparison.Ordinal) ? box : null, "blue hex");
+      session.EnterText("LedHexBox", "#172839");
+      session.ClickElement("ApplyLedButton");
+      session.WaitFor(() => session.FindInApp(cf => cf.ByName("Mug confirmed LED color #172839.")), "mug readback");
+   }
+
+
+
+   /// <summary>Master notification preference is saved separately from the individual alerts.</summary>
+   [Fact]
+   public void Notifications_CanBeMuted()
+   {
+      using var session = new AppSession();
+      session.InvokeOverflowMenuItem("NotificationsToggle", "NotificationsMenu");
+      session.WaitFor(() => session.ReadSettings().Contains("\"NotificationsEnabled\": false", StringComparison.Ordinal) ? session.MainWindow : null, "notification switch");
+   }
+
+
+
    /// <summary>Simulated mug flow: connects, shows live temp and honest battery health, turns heater off, and inspects Diagnostics.</summary>
    [Fact]
    public void DemoMug_ShowsLiveTelemetryControlsAndDiagnostics()

@@ -33,6 +33,7 @@
             </StackPanel>
 
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+               <ComboBox x:Name="ActiveMugBox" Visibility="Collapsed" AutomationProperties.Name="Active mug" MaxWidth="205" SelectionChanged="ActiveMug_SelectionChanged" />
                <Button x:Name="ManageDevicesHeaderButton" Content="Devices" Click="ManageDevices_Click" />
                <Button x:Name="RefreshHeroButton" Content="Refresh" Click="RefreshAll_Click" />
                <Button x:Name="MoreMenuButton" Content="Menu" AutomationProperties.Name="Application menu">
@@ -51,10 +52,14 @@
                            <ToggleMenuFlyoutItem x:Name="UpdateCheckToggle" Text="Check for updates at startup" Click="UpdateCheck_Click" />
                            <ToggleMenuFlyoutItem x:Name="CloseToTrayToggle" Text="Minimize to system tray on close" Click="CloseToTray_Click" />
                            <ToggleMenuFlyoutItem x:Name="StartWithWindowsToggle" Text="Start with Windows (minimized to tray)" Click="StartWithWindows_Click" />
-                           <ToggleMenuFlyoutItem x:Name="AutoReconnectToggle" Text="Auto-reconnect to last mug" Click="AutoReconnect_Click" />
+                           <ToggleMenuFlyoutItem x:Name="AutoReconnectToggle" Text="Auto-connect to paired mugs" Click="AutoReconnect_Click" />
+                           <ToggleMenuFlyoutItem x:Name="MultipleMugsToggle" Text="Keep multiple mugs connected" Click="MultipleMugs_Click" />
+                        </MenuFlyoutSubItem>
+                        <MenuFlyoutSubItem x:Name="NotificationsMenu" Text="Notifications">
+                           <ToggleMenuFlyoutItem x:Name="NotificationsToggle" Text="Allow mug notifications" Click="Notifications_Click" />
                            <MenuFlyoutSeparator />
                            <ToggleMenuFlyoutItem x:Name="NotifyTargetToggle" Text="Notify when target temperature reached" Click="NotifyTarget_Click" />
-                           <MenuFlyoutSubItem Text="Low battery notification">
+                           <MenuFlyoutSubItem x:Name="BatteryMenu" Text="Low battery warning">
                               <RadioMenuFlyoutItem x:Name="LowBatteryOff" Text="Off" GroupName="LowBattery" Tag="0" Click="LowBatteryThreshold_Click" />
                               <RadioMenuFlyoutItem x:Name="LowBattery5" Text="5%" GroupName="LowBattery" Tag="5" Click="LowBatteryThreshold_Click" />
                               <RadioMenuFlyoutItem x:Name="LowBattery10" Text="10%" GroupName="LowBattery" Tag="10" Click="LowBatteryThreshold_Click" />
@@ -248,14 +253,15 @@
                   </Expander>
 
                   <!-- Collapsible P1 Expander: Personalization (LED ColorPicker + Mug Name) -->
-                  <Expander Header="Personalization" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" IsExpanded="False">
+                  <Expander x:Name="PersonalizationSection" Header="Personalization" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" IsExpanded="False">
                      <Grid ColumnSpacing="20" RowSpacing="12" Padding="4">
                         <Grid.ColumnDefinitions>
                            <ColumnDefinition Width="*" />
                            <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
 
-                        <StackPanel Grid.Column="0" Spacing="8">
+                        <ContentControl x:Name="LedControls" Grid.Column="0" HorizontalContentAlignment="Stretch">
+                        <StackPanel Spacing="8">
                            <TextBlock Text="Mug LED Color" Style="{ThemeResource BodyStrongTextBlockStyle}" />
                            <StackPanel Orientation="Horizontal" Spacing="8">
                               <Border x:Name="LedSwatchPreview" Width="32" Height="32" CornerRadius="6" BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Background="#FFFFFF" />
@@ -275,10 +281,13 @@
                            <StackPanel Orientation="Horizontal" Spacing="6">
                               <Button Content="Ember" Tag="#E05A1E" Click="LedPreset_Click" />
                               <Button Content="White" Tag="#FFFFFF" Click="LedPreset_Click" />
-                              <Button Content="Blue" Tag="#2563EB" Click="LedPreset_Click" />
+                              <Button x:Name="BlueLedButton" Content="Blue" Tag="#2563EB" Click="LedPreset_Click" />
                               <Button Content="Green" Tag="#16A34A" Click="LedPreset_Click" />
                            </StackPanel>
+                           <TextBlock x:Name="LedStatusText" TextWrapping="Wrap" FontSize="12" AutomationProperties.LiveSetting="Polite" />
+                           <TextBlock Text="Tap the mug’s power button to see the saved color. Heating and charging use status lights." TextWrapping="Wrap" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         </StackPanel>
+                        </ContentControl>
 
                         <StackPanel Grid.Column="1" Spacing="8">
                            <TextBlock Text="Mug Name" Style="{ThemeResource BodyStrongTextBlockStyle}" />
@@ -298,7 +307,7 @@
                   <Border Padding="20" CornerRadius="8" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
                      <StackPanel Spacing="12">
                         <TextBlock Text="Bluetooth Discovery &amp; Pairing" Style="{ThemeResource SubtitleTextBlockStyle}" />
-                        <TextBlock Text="Put your Ember mug in pairing mode (hold bottom button until LED blinks blue) or select an already paired mug." TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" FontSize="12" />
+                        <TextBlock Text="Paired mugs reconnect automatically when enabled. For a new mug, hold the bottom button until the LED blinks blue, then scan and pair. Disconnect pauses that mug until you select Connect or restart PerfectCup." TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" FontSize="12" />
 
                         <StackPanel Orientation="Horizontal" Spacing="8">
                            <Button x:Name="ScanButton" Content="Scan" Click="Scan_Click" Style="{ThemeResource AccentButtonStyle}" />

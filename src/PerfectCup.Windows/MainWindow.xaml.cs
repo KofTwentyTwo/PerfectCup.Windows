@@ -31,7 +31,11 @@ public sealed partial class MainWindow : Window, IDisposable
 {
    private readonly AppSettings _settings = AppIdentity.SettingsStore.Load();
    private readonly UpdateCoordinator _updates;
-   private readonly EmberMugController _controller;
+   private readonly MugConnections _connections;
+   private EmberMugController _controller;
+   private EmberLedColor? _shownLed;
+   private ulong _shownAddress;
+   private bool _savingLed;
    private readonly TrayIconManager _trayIcon;
    private readonly ToastNotifier _toastNotifier;
    private readonly DispatcherQueueTimer _pollTimer;
@@ -49,7 +53,8 @@ public sealed partial class MainWindow : Window, IDisposable
    public MainWindow()
    {
       IEmberBluetoothTransport initialTransport = CreateInitialTransport();
-      _controller = new EmberMugController(initialTransport, _settings, AppIdentity.SettingsStore, App.Log);
+      _controller = CreateController(initialTransport);
+      _connections = new MugConnections(_controller, _settings, () => CreateController(CreatePhysicalTransport()));
 
       InitializeComponent();
       ConfigureWindowChrome();
@@ -68,7 +73,7 @@ public sealed partial class MainWindow : Window, IDisposable
       SplashOverlay.ShowOver(RootGrid, AppIdentity.Info, _settings);
 
       RefreshView();
-      _ = _controller.InitializeAsync();
+      _ = _connections.PollAsync();
       if(_settings.CheckForUpdatesOnStartup)
       {
          _ = CheckForUpdatesAfterStartupAsync();
@@ -92,7 +97,8 @@ public sealed partial class MainWindow : Window, IDisposable
       _trayFlyout?.ForceClose();
       _toastNotifier.Dispose();
       LogWindow.CloseCurrent();
-      _ = _controller.DisposeAsync().AsTask();
+      _connections.Changed -= OnConnectionsChanged;
+      _ = _connections.DisposeAsync().AsTask();
    }
 
 
@@ -108,7 +114,7 @@ public sealed partial class MainWindow : Window, IDisposable
       if(_trayFlyout is null)
       {
          _trayFlyout = new TrayFlyoutWindow(
-            _controller,
+            _connections,
             ShowAndFocusDebugWindow,
             () => _ = ToggleSimulatedModeAsync(),
             ExitApplication);
@@ -133,6 +139,9 @@ public sealed partial class MainWindow : Window, IDisposable
       CloseToTrayToggle.IsChecked = _settings.CloseToTray;
       StartWithWindowsToggle.IsChecked = _settings.StartWithWindows;
       AutoReconnectToggle.IsChecked = _settings.AutoReconnect;
+      MultipleMugsToggle.IsChecked = _settings.ConnectMultipleMugs;
+      NotificationsToggle.IsChecked = _settings.NotificationsEnabled;
+      BatteryMenu.IsEnabled = NotifyTargetToggle.IsEnabled = _settings.NotificationsEnabled;
       NotifyTargetToggle.IsChecked = _settings.NotifyOnTargetReached;
       (_settings.ThemeKind switch { AppTheme.Light => ThemeLight, AppTheme.Dark => ThemeDark, _ => ThemeSystem }).IsChecked = true;
       (_settings.LowBatteryAlertThreshold switch
@@ -169,9 +178,7 @@ public sealed partial class MainWindow : Window, IDisposable
       _trayIcon.ExitRequested += (_, _) => DispatcherQueue.TryEnqueue(ExitApplication);
 
       _controller.PropertyChanged += OnControllerPropertyChanged;
-      _controller.TrayStatusChanged += (_, args) => DispatcherQueue.TryEnqueue(() => _trayIcon.Update(args.Status));
-      _controller.AlertRaised += (_, args) => DispatcherQueue.TryEnqueue(() => _toastNotifier.Show(args.Alert));
-      _controller.TelemetryHistory.CollectionChanged += (_, _) => DispatcherQueue.TryEnqueue(() => HistoryChart.UpdateSamples(_controller.TelemetryHistory, _controller.TemperatureUnit));
+      _connections.Changed += OnConnectionsChanged;
 
       _pollTimer.Interval = TimeSpan.FromSeconds(_settings.PollIntervalSeconds);
       _pollTimer.Tick += async (_, _) => await OnPollTimerTickAsync();
@@ -201,7 +208,73 @@ public sealed partial class MainWindow : Window, IDisposable
          return _simulatedTransport;
       }
 
-      return new WinRtEmberBluetoothTransport(action => DispatcherQueue.TryEnqueue(() => action()));
+      return CreatePhysicalTransport();
+   }
+
+
+
+   /// <summary>Creates a separate WinRT handle and notification stream for each mug.</summary>
+   private WinRtEmberBluetoothTransport CreatePhysicalTransport() => new(action => DispatcherQueue.TryEnqueue(() => action()));
+
+
+
+   /// <summary>All mugs can notify, while the tray always reflects the active mug.</summary>
+   private EmberMugController CreateController(IEmberBluetoothTransport transport)
+   {
+      var controller = new EmberMugController(transport, _settings, AppIdentity.SettingsStore, App.Log);
+      controller.TrayStatusChanged += (_, _) => DispatcherQueue.TryEnqueue(() => _trayIcon.Update(_controller.TrayStatus));
+      controller.AlertRaised += (_, args) => DispatcherQueue.TryEnqueue(() => _toastNotifier.Show(args.Alert));
+      return controller;
+   }
+
+
+
+   /// <summary>Rebinds controls, diagnostics and tray when the active mug changes.</summary>
+   private void OnConnectionsChanged(object? sender, EventArgs args)
+   {
+      if(_controller != _connections.Active)
+      {
+         _trayFlyout?.ForceClose();
+         _trayFlyout = null;
+         _controller.PropertyChanged -= OnControllerPropertyChanged;
+         _controller = _connections.Active;
+         _controller.PropertyChanged += OnControllerPropertyChanged;
+         DiscoveredMugsList.ItemsSource = _controller.DiscoveredMugs;
+         GattCharacteristicsList.ItemsSource = _controller.GattCharacteristics;
+         ProtocolEventsList.ItemsSource = _controller.ProtocolEvents;
+         _trayIcon.Update(_controller.TrayStatus);
+         _lastMugName = "";
+         MugNameBox.Text = "";
+      }
+
+      RefreshMugSelector();
+      RefreshView();
+   }
+
+
+
+   /// <summary>Labels connected mugs by name and address suffix for duplicate names.</summary>
+   private void RefreshMugSelector()
+   {
+      ActiveMugBox.Items.Clear();
+      foreach(EmberMugController mug in _connections.Connected)
+      {
+         ActiveMugBox.Items.Add(new ComboBoxItem { Content = $"{mug.ConsistentMugName} · {mug.ConnectedAddressText[^5..]}", Tag = mug.ConnectedAddress });
+      }
+
+      ActiveMugBox.Visibility = ActiveMugBox.Items.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+      ActiveMugBox.SelectedIndex = _controller.IsConnected ? 0 : -1;
+   }
+
+
+
+   /// <summary>Changes the command target without dropping any live sessions.</summary>
+   private async void ActiveMug_SelectionChanged(object sender, SelectionChangedEventArgs e)
+   {
+      if(ActiveMugBox.SelectedItem is ComboBoxItem { Tag: ulong address } && address != _controller.ConnectedAddress)
+      {
+         await _connections.ConnectAsync(address);
+      }
    }
 
 
@@ -229,11 +302,11 @@ public sealed partial class MainWindow : Window, IDisposable
    {
       if(_controller.IsConnected)
       {
-         await _controller.DisconnectAsync();
+         await _connections.DisconnectAsync();
       }
       else if(_controller.SelectedMug is { } selected)
       {
-         await _controller.ConnectAsync(selected.BluetoothAddress);
+         await _connections.ConnectAsync(selected.BluetoothAddress);
       }
       else
       {
@@ -246,17 +319,7 @@ public sealed partial class MainWindow : Window, IDisposable
 
 
    /// <summary>Periodically polls telemetry while connected or retries auto-reconnect when the link drops.</summary>
-   private async Task OnPollTimerTickAsync()
-   {
-      if(_controller.IsConnected)
-      {
-         await _controller.RefreshAllCharacteristicsAsync();
-      }
-      else if(_controller.ConnectionState == ConnectionState.Reconnecting && _controller.ConnectedAddress != 0)
-      {
-         await _controller.ConnectAsync(_controller.ConnectedAddress);
-      }
-   }
+   private Task OnPollTimerTickAsync() => _connections.PollAsync();
 
 
 
@@ -266,13 +329,12 @@ public sealed partial class MainWindow : Window, IDisposable
       if(_controller.IsSimulated)
       {
          _simulatedTransport = null;
-         await _controller.SwitchTransportAsync(new WinRtEmberBluetoothTransport(action => DispatcherQueue.TryEnqueue(() => action())));
+         await _connections.SwitchTransportAsync(CreatePhysicalTransport());
       }
       else
       {
          _simulatedTransport = new SimulatedEmberTransport();
-         await _controller.SwitchTransportAsync(_simulatedTransport);
-         await _controller.ConnectAsync(SimulatedEmberTransport.DefaultAddress);
+         await _connections.SwitchTransportAsync(_simulatedTransport);
       }
 
       RefreshView();
@@ -292,6 +354,11 @@ public sealed partial class MainWindow : Window, IDisposable
    /// <summary>Refreshes all UI controls whenever controller properties change.</summary>
    private void OnControllerPropertyChanged(object? sender, PropertyChangedEventArgs e)
    {
+      if(e.PropertyName is nameof(EmberMugController.IsConnected) or nameof(EmberMugController.MugName))
+      {
+         DispatcherQueue.TryEnqueue(RefreshMugSelector);
+      }
+
       if(DispatcherQueue.HasThreadAccess)
       {
          RefreshView();
@@ -368,7 +435,7 @@ public sealed partial class MainWindow : Window, IDisposable
       ScanButton.IsEnabled = !_controller.IsScanning;
       StopScanButton.IsEnabled = _controller.IsScanning;
       PairButton.IsEnabled = _controller.SelectedMug is not null;
-      ConnectButton.IsEnabled = _controller.SelectedMug is not null && !connected;
+      ConnectButton.IsEnabled = _controller.SelectedMug is { } mug && (!connected || mug.BluetoothAddress != _controller.ConnectedAddress);
       DisconnectButton.IsEnabled = connected;
 
       string demoLabel = _controller.IsSimulated ? "Switch to Real BLE" : "Connect Demo Mug";
@@ -398,8 +465,7 @@ public sealed partial class MainWindow : Window, IDisposable
       CancelCalibrationButton.Visibility = calibrationActive ? Visibility.Visible : Visibility.Collapsed;
       ResetEnduranceButton.IsEnabled = connected && _controller.BatteryEndurance.TotalTrials > 0;
 
-      ApplyLedButton.IsEnabled = connected;
-      LedColorPickerButton.IsEnabled = connected;
+      LedControls.IsEnabled = connected && !_savingLed && _controller.ModelInfo.SupportsLedColor;
       RenameMugButton.IsEnabled = connected;
       SyncClockButton.IsEnabled = connected;
       ClaimUdskButton.IsEnabled = connected;
@@ -415,12 +481,16 @@ public sealed partial class MainWindow : Window, IDisposable
    /// <summary>Synchronizes LED preview swatch, color picker, hex box, and mug name input.</summary>
    private void RefreshPersonalizationInputs()
    {
-      var ledColor = Color.FromArgb(255, _controller.LedColor.Red, _controller.LedColor.Green, _controller.LedColor.Blue);
-      LedSwatchPreview.Background = new SolidColorBrush(ledColor);
-      LedColorPicker.Color = ledColor;
-      if(string.IsNullOrWhiteSpace(LedHexBox.Text))
+      if(_shownLed != _controller.LedColor || _shownAddress != _controller.ConnectedAddress)
       {
-         LedHexBox.Text = _controller.LedColor.ToHex();
+         EmberLedColor led = _controller.LedColor;
+         _shownAddress = _controller.ConnectedAddress;
+         _shownLed = led;
+         var color = Color.FromArgb(255, led.Red, led.Green, led.Blue);
+         LedSwatchPreview.Background = new SolidColorBrush(color);
+         LedColorPicker.Color = color;
+         LedHexBox.Text = led.ToHex();
+         LedStatusText.Text = "";
       }
 
       if(!string.Equals(_lastMugName, _controller.MugName, StringComparison.Ordinal))
@@ -638,8 +708,8 @@ public sealed partial class MainWindow : Window, IDisposable
    {
       Color chosen = LedColorPicker.Color;
       var emberColor = new EmberLedColor(chosen.R, chosen.G, chosen.B, 255);
-      LedHexBox.Text = emberColor.ToHex();
-      await _controller.SetLedColorAsync(emberColor);
+      LedColorPickerButton.Flyout.Hide();
+      await SaveLedAsync(emberColor);
    }
 
 
@@ -707,7 +777,7 @@ public sealed partial class MainWindow : Window, IDisposable
    {
       if(_controller.SelectedMug is { } selected)
       {
-         await _controller.ConnectAsync(selected.BluetoothAddress);
+         await _connections.ConnectAsync(selected.BluetoothAddress);
          if(_controller.IsConnected)
          {
             MainNavView.SelectedItem = NavHomeItem;
@@ -718,7 +788,7 @@ public sealed partial class MainWindow : Window, IDisposable
 
 
    /// <summary>Disconnects from the active mug.</summary>
-   private async void Disconnect_Click(object sender, RoutedEventArgs e) => await _controller.DisconnectAsync();
+   private async void Disconnect_Click(object sender, RoutedEventArgs e) => await _connections.DisconnectAsync();
 
 
 
@@ -742,11 +812,31 @@ public sealed partial class MainWindow : Window, IDisposable
    {
       if(!EmberLedColor.TryParseHex(LedHexBox.Text, out EmberLedColor color))
       {
-         StatusText.Text = "Enter a valid #RRGGBB or #RRGGBBAA hex colour.";
+         LedStatusText.Text = "Enter a valid #RRGGBB or #RRGGBBAA hex color.";
          return;
       }
 
-      await _controller.SetLedColorAsync(color);
+      await SaveLedAsync(color);
+   }
+
+
+
+   /// <summary>Shows the value read back from the mug and keeps errors next to the color controls.</summary>
+   private async Task SaveLedAsync(EmberLedColor color)
+   {
+      EmberMugController mug = _controller;
+      ulong address = mug.ConnectedAddress;
+      _savingLed = true;
+      LedControls.IsEnabled = false;
+      LedStatusText.Text = "Saving color…";
+      await mug.SetLedColorAsync(color);
+      _savingLed = false;
+      _shownLed = null;
+      RefreshView();
+      if(mug == _controller && address == mug.ConnectedAddress)
+      {
+         LedStatusText.Text = mug.StatusMessage;
+      }
    }
 
 
@@ -756,8 +846,7 @@ public sealed partial class MainWindow : Window, IDisposable
    {
       if(sender is FrameworkElement { Tag: string hex } && EmberLedColor.TryParseHex(hex, out EmberLedColor color))
       {
-         LedHexBox.Text = hex;
-         await _controller.SetLedColorAsync(color);
+         await SaveLedAsync(color);
       }
    }
 
@@ -855,6 +944,16 @@ public sealed partial class MainWindow : Window, IDisposable
 
 
 
+   /// <summary>Mutes all mug alerts without losing individual preferences.</summary>
+   private void Notifications_Click(object sender, RoutedEventArgs e)
+   {
+      _settings.NotificationsEnabled = NotificationsToggle.IsChecked;
+      BatteryMenu.IsEnabled = NotifyTargetToggle.IsEnabled = _settings.NotificationsEnabled;
+      SaveSettings();
+   }
+
+
+
    /// <summary>Saves the target-temperature toast notification preference.</summary>
    private void NotifyTarget_Click(object sender, RoutedEventArgs e)
    {
@@ -921,10 +1020,21 @@ public sealed partial class MainWindow : Window, IDisposable
 
 
    /// <summary>Saves the auto-reconnect preference.</summary>
-   private void AutoReconnect_Click(object sender, RoutedEventArgs e)
+   private async void AutoReconnect_Click(object sender, RoutedEventArgs e)
    {
       _settings.AutoReconnect = AutoReconnectToggle.IsChecked;
       SaveSettings();
+      await _connections.PollAsync();
+   }
+
+
+
+   /// <summary>Applies the simultaneous connection policy immediately.</summary>
+   private async void MultipleMugs_Click(object sender, RoutedEventArgs e)
+   {
+      _settings.ConnectMultipleMugs = MultipleMugsToggle.IsChecked;
+      SaveSettings();
+      await _connections.PollAsync();
    }
 
 

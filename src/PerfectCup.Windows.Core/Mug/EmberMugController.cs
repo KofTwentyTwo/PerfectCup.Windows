@@ -473,15 +473,24 @@ public sealed partial class EmberMugController : ObservableObject, IAsyncDisposa
    /// <summary>Loads paired Ember mugs from the transport and attempts auto-reconnect if configured.</summary>
    public async Task InitializeAsync(CancellationToken cancellationToken = default)
    {
-      await LoadPairedDevicesAsync(cancellationToken);
-
-      if(_settings.AutoReconnect && _settings.LastDeviceAddress != 0)
+      IReadOnlyList<DiscoveredMug> paired = await LoadPairedDevicesAsync(cancellationToken);
+      if(_settings.AutoReconnect)
       {
-         DiscoveredMug? remembered = DiscoveredMugs.FirstOrDefault(item => item.BluetoothAddress == _settings.LastDeviceAddress);
-         if(remembered is not null)
+         await ConnectFirstAvailableAsync(paired, cancellationToken);
+      }
+   }
+
+
+
+   /// <summary>Tries distinct candidates, preferring the last mug without letting its absence block another.</summary>
+   public async Task ConnectFirstAvailableAsync(IEnumerable<DiscoveredMug> candidates, CancellationToken cancellationToken = default)
+   {
+      foreach(ulong address in candidates.Select(mug => mug.BluetoothAddress).Distinct().OrderByDescending(address => address == _settings.LastDeviceAddress).ToArray())
+      {
+         await ConnectAsync(address, cancellationToken);
+         if(IsConnected)
          {
-            SelectedMug = remembered;
-            await ConnectAsync(remembered.BluetoothAddress, cancellationToken);
+            break;
          }
       }
    }
@@ -511,23 +520,23 @@ public sealed partial class EmberMugController : ObservableObject, IAsyncDisposa
 
 
    /// <summary>Refreshes the list of already-paired Ember devices from the transport.</summary>
-   public async Task LoadPairedDevicesAsync(CancellationToken cancellationToken = default)
+   public async Task<IReadOnlyList<DiscoveredMug>> LoadPairedDevicesAsync(CancellationToken cancellationToken = default)
    {
       try
       {
          IReadOnlyList<DiscoveredMug> paired = await _transport.GetPairedDevicesAsync(cancellationToken);
+         paired = paired.Where(mug => mug.IsPaired && mug.BluetoothAddress != 0).ToArray();
          foreach(DiscoveredMug mug in paired)
          {
             _ = UpsertDiscoveredMug(mug);
          }
 
-         string summary = string.Create(CultureInfo.InvariantCulture, $"Loaded {paired.Count} paired Ember mug(s).");
-         AddProtocolEvent(ProtocolEventKind.Discovery, summary);
-         _log.Info(summary);
+         return paired;
       }
       catch(Exception ex) when(ex is not OperationCanceledException)
       {
          RecordError("Failed to query paired Bluetooth devices", ex);
+         return [];
       }
    }
 
@@ -627,7 +636,13 @@ public sealed partial class EmberMugController : ObservableObject, IAsyncDisposa
 
 
    /// <summary>Connects to the specified Ember mug address and performs a full GATT state read.</summary>
-   public async Task ConnectAsync(ulong bluetoothAddress, CancellationToken cancellationToken = default)
+   public Task ConnectAsync(ulong bluetoothAddress, CancellationToken cancellationToken = default)
+      => ConnectAsync(bluetoothAddress, remember: true, cancellationToken);
+
+
+
+   /// <summary>Connects a session without changing the preferred address for background mugs.</summary>
+   internal async Task ConnectAsync(ulong bluetoothAddress, bool remember, CancellationToken cancellationToken = default)
    {
       string addressText = EmberProtocolCodec.FormatBluetoothAddress(bluetoothAddress);
       try
@@ -636,6 +651,12 @@ public sealed partial class EmberMugController : ObservableObject, IAsyncDisposa
          {
             await _transport.StopScanningAsync(cancellationToken);
             IsScanning = false;
+         }
+
+         if(ConnectedAddress != 0 && ConnectedAddress != bluetoothAddress)
+         {
+            IsConnected = false;
+            ResetTelemetry();
          }
 
          ConnectionState = ConnectionState.Connecting;
@@ -666,11 +687,9 @@ public sealed partial class EmberMugController : ObservableObject, IAsyncDisposa
 
          await RefreshAllCharacteristicsAsync(cancellationToken);
 
-         if(!IsSimulated)
+         if(remember && IsConnected)
          {
-            _settings.LastDeviceAddress = bluetoothAddress;
-            _settings.LastDeviceName = string.IsNullOrWhiteSpace(MugName) ? addressText : MugName;
-            SaveSettings();
+            RememberActiveMug();
          }
 
          StatusMessage = $"Connected to {(string.IsNullOrWhiteSpace(MugName) ? addressText : MugName)}.";
@@ -682,6 +701,19 @@ public sealed partial class EmberMugController : ObservableObject, IAsyncDisposa
          ConnectionState = ConnectionState.Disconnected;
          RefreshTrayStatus();
          RecordError($"Failed to connect to {addressText}", ex);
+      }
+   }
+
+
+
+   /// <summary>Only a foreground connection should set the preferred mug for the next session.</summary>
+   internal void RememberActiveMug()
+   {
+      if(!IsSimulated)
+      {
+         _settings.LastDeviceAddress = ConnectedAddress;
+         _settings.LastDeviceName = string.IsNullOrWhiteSpace(MugName) ? ConnectedAddressText : MugName;
+         SaveSettings();
       }
    }
 
@@ -845,7 +877,7 @@ public sealed partial class EmberMugController : ObservableObject, IAsyncDisposa
       return WriteAndApplyAsync(
          EmberUuids.LedColor,
          color.ToBytes(),
-         $"Set LED color to {color.ToRgbaHex()}.",
+         $"Mug confirmed LED color {color.ToHex()}.",
          cancellationToken);
    }
 
@@ -1183,6 +1215,22 @@ public sealed partial class EmberMugController : ObservableObject, IAsyncDisposa
       try
       {
          await _transport.WriteCharacteristicAsync(characteristicUuid, payload, cancellationToken);
+         if(characteristicUuid == EmberUuids.LedColor)
+         {
+            byte[]? confirmed = await _transport.ReadCharacteristicAsync(characteristicUuid, cancellationToken);
+            if(confirmed is null || EmberLedColor.TryFromBytes(confirmed) is null)
+            {
+               throw new InvalidOperationException("The mug did not confirm its LED color. Refresh and try again.");
+            }
+
+            if(!payload.AsSpan().SequenceEqual(confirmed))
+            {
+               ApplyCharacteristicPayload(characteristicUuid, confirmed);
+               UpsertGattSnapshot(characteristicUuid, confirmed);
+               throw new InvalidOperationException($"The mug reported {LedColor.ToHex()} instead. Check write access in Diagnostics.");
+            }
+         }
+
          ApplyCharacteristicPayload(characteristicUuid, payload);
          UpsertGattSnapshot(characteristicUuid, payload);
          LastWriteSucceeded = true;
@@ -1526,6 +1574,7 @@ public sealed partial class EmberMugController : ObservableObject, IAsyncDisposa
    private void ResetTelemetry()
    {
       LastWriteSucceeded = false;
+      _lastActiveTargetCelsius = TemperaturePreset.DefaultCelsius;
       ConnectedAddress = 0;
       ConnectedAddressText = "--";
       ConnectedRssi = null;
@@ -1596,13 +1645,20 @@ public sealed partial class EmberMugController : ObservableObject, IAsyncDisposa
    /// <summary>Runs <see cref="MugAlertEvaluator"/> and emits any newly triggered user alerts.</summary>
    private void EvaluateAlerts()
    {
+      int warningCount = _settings.LowBatteryWarnings.Count;
       IReadOnlyList<MugAlert> alerts = _alertEvaluator.Evaluate(
          _settings,
          MugName,
          LiquidState,
          TargetTempCelsius,
          TemperatureUnit,
-         Battery);
+         Battery,
+         IsSimulated ? 0 : ConnectedAddress);
+      if(!IsSimulated && warningCount != _settings.LowBatteryWarnings.Count)
+      {
+         SaveSettings();
+      }
+
       foreach(MugAlert alert in alerts)
       {
          AlertRaised?.Invoke(this, new MugAlertEventArgs(alert));

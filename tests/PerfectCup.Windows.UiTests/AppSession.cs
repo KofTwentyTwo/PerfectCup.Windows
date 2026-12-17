@@ -38,7 +38,7 @@ public sealed class AppSession : IDisposable
       Directory.CreateDirectory(DataDirectory);
       File.WriteAllText(
           Path.Combine(DataDirectory, "settings.json"),
-          $$"""{ "ShowSplashScreen": {{(showSplash ? "true" : "false")}}, "CheckForUpdatesOnStartup": false }""");
+          $$"""{ "ShowSplashScreen": {{(showSplash ? "true" : "false")}}, "CheckForUpdatesOnStartup": false, "AutoReconnect": false }""");
 
       var startInfo = new ProcessStartInfo(ExePath) { WorkingDirectory = Path.GetDirectoryName(ExePath) ?? "" };
       startInfo.Environment[AppIdentity.Info.DataDirectoryVariable] = DataDirectory;

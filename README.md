@@ -1,78 +1,64 @@
 # PerfectCup for Windows
 
-Keep your coffee, latte, or tea at the exact temperature you like — right from your Windows 11 desktop, system tray, and command line.
+Keep your Ember mug at your favorite temperature from the Windows system tray. Pair it once, leave PerfectCup running, and bring your coffee back to your desk. PerfectCup looks for your mug even if it was out of range when you signed in.
 
-[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
-[![Platform: Windows 10/11](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-blue)](https://git.kof22.com/KofTwentyTwo/PerfectCup.Windows/releases)
-[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/KofTwentyTwo/PerfectCup.Windows/badge)](https://scorecard.dev/viewer/?uri=github.com/KofTwentyTwo/PerfectCup.Windows)
+**[Download PerfectCup for Windows x64](https://git.kof22.com/KofTwentyTwo/PerfectCup.Windows/releases/download/v0.2.0/perfectcup-windows-stable-Setup.exe)** · [All releases](https://git.kof22.com/KofTwentyTwo/PerfectCup.Windows/releases) · [Report a problem](https://git.kof22.com/KofTwentyTwo/PerfectCup.Windows/issues)
 
-**[Download Latest Release](https://git.kof22.com/KofTwentyTwo/PerfectCup.Windows/releases) · [Report an Issue](https://git.kof22.com/KofTwentyTwo/PerfectCup.Windows/issues) · [Security Policy](SECURITY.md)**
-
----
+![PerfectCup Home with the demo mug heating to 135.5 °F, temperature presets and battery history](docs/screenshots/home.png)
 
 ## Download and install
 
-PerfectCup runs on **Windows 10 (1809+) and Windows 11 (x64)** with no extra runtime installs required. A Bluetooth Low Energy (BLE) adapter is needed to connect to a physical Ember mug; built-in demo mode works without Bluetooth hardware.
+PerfectCup runs on 64-bit Windows 10 (1809 or later) and Windows 11. The desktop app includes its runtime. You need Bluetooth Low Energy for a real mug. Choose **Connect Demo Mug** to try the controls without hardware.
 
-### Windows installer (recommended)
+| Download v0.2.0 | How to use it |
+| --- | --- |
+| [Windows setup (EXE)](https://git.kof22.com/KofTwentyTwo/PerfectCup.Windows/releases/download/v0.2.0/perfectcup-windows-stable-Setup.exe) | Recommended. Run the installer, then open **PerfectCup** from Start. |
+| [Windows Installer (MSI)](https://git.kof22.com/KofTwentyTwo/PerfectCup.Windows/releases/download/v0.2.0/perfectcup-windows-stable.msi) | Install for your Windows account using Windows Installer. |
+| [Portable desktop app (ZIP)](https://git.kof22.com/KofTwentyTwo/PerfectCup.Windows/releases/download/v0.2.0/perfectcup-windows-stable-Portable.zip) | Extract everything and open `PerfectCup.exe` in the top folder. |
+| [Command-line tool (ZIP)](https://git.kof22.com/KofTwentyTwo/PerfectCup.Windows/releases/download/v0.2.0/perfectcup-windows-cli-win-x64-0.2.0.zip) | Extract the executable and run `.\perfectcup-windows.exe --help` in PowerShell. |
 
-Download the latest signed installer from **[Releases](https://git.kof22.com/KofTwentyTwo/PerfectCup.Windows/releases)**:
+Release files are hosted on Gitea. The [GitHub mirror](https://github.com/KofTwentyTwo/PerfectCup.Windows) carries the source. Check **Menu → Check for updates** in an installed copy.
 
-| Download | Best for | File |
-| --- | --- | --- |
-| **Installer (EXE)** | Everyday desktop use with automatic per-user updates (no admin rights required) | `perfectcup-windows-stable-Setup.exe` |
-| **Windows Installer (MSI)** | Per-user `.msi` deployments | `perfectcup-windows-stable.msi` |
-| **Portable ZIP** | Extract the whole ZIP and run `PerfectCup.exe` at the top level | `perfectcup-windows-stable-Portable.zip` |
-| **Command-Line Tool (CLI)** | Scripting and terminal control (`perfectcup-windows.exe`) | `perfectcup-windows-cli-win-x64-<version>.zip` |
+<details>
+<summary>Verify a download</summary>
 
-Installed builds check for updates automatically and on demand via **Menu → Check for updates**.
-
-### Install with Scoop
-
-```powershell
-scoop bucket add perfectcup https://git.kof22.com/KofTwentyTwo/PerfectCup.Windows
-scoop install perfectcup-windows       # Desktop app (adds Start Menu shortcut)
-scoop install perfectcup-windows-cli   # Standalone CLI (puts perfectcup-windows.exe on PATH)
-```
-
-Update anytime with `scoop update perfectcup-windows` or `scoop update perfectcup-windows-cli`. When managing updates through Scoop, turn off **Menu → Preferences → Check for updates at startup** so Scoop stays your single updater.
-
-### Verify your download
-
-The installers and PerfectCup executables are Authenticode-signed and timestamped. Compare each downloaded file against `SHA256SUMS` on the release page.
+Check that Windows reports a valid signature from James Maes and compare the SHA-256 hash with [SHA256SUMS](https://git.kof22.com/KofTwentyTwo/PerfectCup.Windows/releases/download/v0.2.0/SHA256SUMS).
 
 ```powershell
-# 1. Verify SHA-256 checksum against SHA256SUMS
-(Get-FileHash .\perfectcup-windows-stable-Setup.exe -Algorithm SHA256).Hash
-
-# 2. Verify Authenticode publisher signature and timestamp
 Get-AuthenticodeSignature .\perfectcup-windows-stable-Setup.exe | Format-List Status, SignerCertificate, TimeStamperCertificate
+Get-FileHash .\perfectcup-windows-stable-Setup.exe -Algorithm SHA256
 ```
 
----
+</details>
 
-## Features
+## Getting started
 
-- **Live system tray badge & quick-control flyout:** Shows your drink's live temperature right in the Windows taskbar notification area, color-coded by state (heating, cooling, at target, empty, or disconnected). Left-click for instant presets, warmer/cooler steppers, heater off, and °F/°C switching; right-click for quick actions; double-click to open the main window.
-- **Calm Windows 11 desktop companion:**
-  - **Home:** Live drink temperature, bounded target temperature control with steppers, one-click presets (`Latte`, `Coffee`, `Tea`), mutually exclusive `°F`/`°C` toggle, separate **Heater Status** and **Turn Heater Off / Resume Heating** controls, separate **Battery & Endurance** and **Liquid Level** cards, plus collapsible **Session History** (temperature & battery chart) and **Personalization** (LED color picker and mug rename) panels.
-  - **Battery & Observed Heating Endurance:** Displays battery charge %, coaster status, and explicitly labeled **Battery temperature**. Because Ember mugs do not report hardware battery state-of-health (SOH), PerfectCup honestly displays `Hardware battery health: Not reported by mug` and lets you track your mug's real-world off-coaster heating runtime against your own personal baseline (via automatic passive observation and an optional Guided Calibration test).
-  - **Devices:** Native Windows Bluetooth LE scanning, pairing, auto-reconnect, and multi-mug switching — plus a one-click **Connect Demo Mug** mode to try the app without hardware.
-  - **Diagnostics:** Full device state inspector, raw GATT read/write tools, live event trace, clock sync, and one-click **Copy Debug JSON** (automatically redacts mug auth keys `DSK`/`UDSK`).
-- **Notifications & startup:** Optional Windows toast alerts when your drink reaches target temperature or when battery drops below your chosen threshold (`Off`, `5%`, `10%`, `15%`, `20%`), plus optional **Start with Windows (minimized to tray)**.
-- **Companion CLI (`perfectcup-windows.exe`):** Scriptable single-file command-line tool sharing the same core engine as the desktop app.
+1. Turn on Bluetooth in Windows. If Windows already knows your mug, open PerfectCup and let it connect.
+2. For a new mug, hold the button underneath until the light blinks blue. Open **Devices → Scan**, choose the mug, and select **Pair**.
+3. Under **Menu → Preferences**, leave **Auto-connect to paired mugs** enabled. Turn on **Start with Windows** to have PerfectCup ready each morning.
+4. On **Home**, choose a preset or set a temperature and press **Apply**. Click the tray icon for quick controls. Right-click for shortcuts or choose **Exit** to stop the app.
 
----
+### One mug or several
 
-## Usage
+PerfectCup tries your last mug first, then the other mugs paired with Windows. It retries while running, including in the tray, normally every 15 seconds. The Bluetooth adapter can take longer to report an unavailable mug.
 
-### Pairing your Ember mug
+Enable **Menu → Preferences → Keep multiple mugs connected** to monitor several at once. Use the selector at the top to choose which mug the window and tray control. Each mug has its own battery history. **Disconnect** pauses automatic connections for that mug until you choose **Connect** or restart PerfectCup. Remove its Windows pairing to forget it permanently for automatic connections.
 
-1. Make sure Bluetooth is turned on in **Windows Settings → Bluetooth & devices**.
-2. Put your Ember mug in pairing mode by holding the power button on the bottom of the mug until the LED blinks blue.
-3. Open **Devices** in PerfectCup (or click **Scan for Mugs** on **Home**).
-4. Select your mug from the list, click **Pair**, and then click **Connect**.
-5. If a newly reset mug rejects temperature changes, open **Diagnostics** and click **Claim Mug (Write UDSK)** to authorize writes.
+### Choose your notifications
+
+Open **Menu → Notifications**. You can mute all mug notifications, toggle drink-ready alerts, or set **Low battery warning** to **Off**, **5%**, **10%**, **15%**, or **20%**.
+
+If a mug stays at 9%, choose 5% to hear about it only when it drops further. A low-battery alert is sent once per mug while off its coaster. Reconnecting or briefly setting the mug down does not reset the warning. The battery needs to rise more than two percentage points above your threshold first.
+
+### Change the LED color
+
+Open **Home → Personalization**. Choose a preset, use **Pick Color**, or enter a hex value and select **Apply Hex**. PerfectCup reads the saved color back from the mug. Tap the power button briefly to see it. Heating and charging have their own status lights, as explained in [Ember’s light guide](https://support.ember.com/en-US/ember-mug-color-light-index-1757455).
+
+![Personalization showing the color confirmed by the demo mug and the mug name field](docs/screenshots/personalization.png)
+
+### Battery and endurance
+
+PerfectCup tracks how long your mug heats off the coaster. After three qualifying runs it can compare new sessions with your own baseline. **Start Guided Test** walks you through a controlled run. Ember does not report hardware battery health.
 
 ### Supported Ember hardware
 
@@ -84,14 +70,6 @@ Get-AuthenticodeSignature .\perfectcup-windows-stable-Setup.exe | Format-List St
 | Ember Cup | 6 oz (`CM21S`) | Full telemetry, target temp, LED color |
 | Ember Travel Mug | 12 oz (`TM19`) | Full telemetry, target temp, speaker volume |
 | Ember Tumbler | 16 oz (`CM21XL`) | Full telemetry, target temp, LED color |
-
-### System tray & startup options
-
-- **Left-click tray icon:** Open or close the Quick Controls flyout.
-- **Right-click tray icon:** Quick menu (Quick Controls, Open Window, Refresh, Turn Heater Off, Connect/Disconnect, Exit).
-- **Double-click tray icon:** Restore and focus the main window.
-- **Menu → Preferences → Minimize to system tray on close:** Closing the window keeps PerfectCup running in the tray (**Menu → Exit** or tray **Exit PerfectCup** always exits cleanly).
-- **Menu → Preferences → Start with Windows (minimized to tray):** Automatically launches minimized to the tray when you sign in.
 
 ### Custom temperature presets
 
@@ -107,9 +85,9 @@ Your settings, presets, battery endurance history, and daily logs are stored loc
 }
 ```
 
-### Command line (`perfectcup-windows.exe`)
+## Command line (`perfectcup-windows.exe`)
 
-Every command supports `--simulated` to test without physical hardware:
+The CLI targets one mug per command. Use `--simulated` to test without physical hardware:
 
 ```powershell
 perfectcup-windows scan [--simulated]
@@ -138,8 +116,8 @@ For a guided battery test, charge the mug to at least 90%, fill it and run `perf
 
 ## Support and troubleshooting
 
-- **Bluetooth issues:** Open **Menu → Activity log** to check adapter status, scan events, pairing results, and connection errors. Ensure a Bluetooth LE radio or USB BLE adapter is enabled in **Windows Settings → Bluetooth & devices**.
-- **Bug reports & feature requests:** Open an issue at [git.kof22.com/KofTwentyTwo/PerfectCup.Windows/issues](https://git.kof22.com/KofTwentyTwo/PerfectCup.Windows/issues) with your app version (**Menu → About PerfectCup**), Windows version, and mug model. Before sharing logs or debug JSON, remove device addresses, serial numbers, mug names, and other personal data. PerfectCup redacts DSK and UDSK automatically.
+- **Bluetooth issues.** Open **Menu → Activity log** to check adapter status, scan events, pairing results, and connection errors. Ensure a Bluetooth LE radio or USB BLE adapter is enabled in **Windows Settings → Bluetooth & devices**.
+- **Bug reports and feature requests.** Open an issue at [git.kof22.com/KofTwentyTwo/PerfectCup.Windows/issues](https://git.kof22.com/KofTwentyTwo/PerfectCup.Windows/issues) with your app version (**Menu → About PerfectCup**), Windows version, and mug model. Before sharing logs or debug JSON, remove device addresses, serial numbers, mug names, and other personal data. PerfectCup redacts DSK and UDSK automatically.
 
 ## Security
 
@@ -147,7 +125,7 @@ For a guided battery test, charge the mug to at least 90%, fill it and run `perf
 
 ## Contributing & building from source
 
-PerfectCup is a Product tier app adopting the [KofTwentyTwo standards](https://git.kof22.com/KofTwentyTwo/standards) v1.2.1. See [CONTRIBUTING.md](CONTRIBUTING.md) for prerequisites, building from source, running tests, and pull request guidelines.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for prerequisites, building from source, running tests, and pull request guidelines.
 
 ## License and credits
 

@@ -1,7 +1,7 @@
 # Parser fuzzing assessment
 
 - **Owner:** James Maes (`@KofTwentyTwo`)
-- **Last reviewed:** 2026-12-12
+- **Last reviewed:** 2026-12-17
 - **Next review:** 2027-03-12 (within 90 days)
 
 ## Applicability
@@ -10,6 +10,10 @@ Fuzzing is **required** (`K22-TEST-25`). `PerfectCup.Windows.Core.Ember.EmberPro
 and its value structs (`EmberBatteryInfo`, `EmberFirmwareInfo`, `EmberMugMeta`, `EmberLedColor`)
 parse untrusted binary Bluetooth Low Energy advertisements and GATT characteristic payloads
 received over the radio from nearby devices, as well as user-supplied hex strings and mug names.
+
+Color confirmation uses the same RGBA decoder as telemetry. Session tests also cover
+short or missing readback, unexpected colors, offline devices, duplicate addresses,
+unpaired candidates and concurrent connections. No new binary format is introduced.
 
 ## Targets and properties
 

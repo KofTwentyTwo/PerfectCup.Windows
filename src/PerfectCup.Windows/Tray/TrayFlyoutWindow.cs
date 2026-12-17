@@ -31,6 +31,7 @@ public sealed class TrayFlyoutWindow : Window
    private const int FlyoutLogicalHeight = 368;
    private const uint MonitorDefaultToNearest = 2;
 
+   private readonly MugConnections _connections;
    private readonly EmberMugController _controller;
    private readonly Action _openDebugWindow;
    private readonly Action _toggleSimulatedMode;
@@ -55,19 +56,20 @@ public sealed class TrayFlyoutWindow : Window
 
 
 
-   /// <summary>Builds the tray flyout UI and binds it to <paramref name="controller"/>.</summary>
+   /// <summary>Builds the tray flyout UI and binds it to <paramref name="connections"/>.</summary>
    public TrayFlyoutWindow(
-      EmberMugController controller,
+      MugConnections connections,
       Action openDebugWindow,
       Action toggleSimulatedMode,
       Action requestExit)
    {
-      ArgumentNullException.ThrowIfNull(controller);
+      ArgumentNullException.ThrowIfNull(connections);
       ArgumentNullException.ThrowIfNull(openDebugWindow);
       ArgumentNullException.ThrowIfNull(toggleSimulatedMode);
       ArgumentNullException.ThrowIfNull(requestExit);
 
-      _controller = controller;
+      _connections = connections;
+      _controller = connections.Active;
       _openDebugWindow = openDebugWindow;
       _toggleSimulatedMode = toggleSimulatedMode;
       _requestExit = requestExit;
@@ -390,11 +392,11 @@ public sealed class TrayFlyoutWindow : Window
    {
       if(_controller.IsConnected)
       {
-         await _controller.DisconnectAsync();
+         await _connections.DisconnectAsync();
       }
       else if(_controller.SelectedMug is { } selected)
       {
-         await _controller.ConnectAsync(selected.BluetoothAddress);
+         await _connections.ConnectAsync(selected.BluetoothAddress);
       }
       else if(_controller.IsScanning)
       {

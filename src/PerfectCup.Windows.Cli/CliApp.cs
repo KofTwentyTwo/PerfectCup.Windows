@@ -631,7 +631,7 @@ internal static class CliApp
          return false;
       }
 
-      await controller.ConnectAsync(controller.DiscoveredMugs[0].BluetoothAddress);
+      await controller.ConnectFirstAvailableAsync(controller.DiscoveredMugs);
       if(!controller.IsConnected)
       {
          error.WriteLine(controller.StatusMessage);

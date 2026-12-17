@@ -16,7 +16,6 @@ namespace PerfectCup.Windows.Core.Mug;
 public sealed class MugAlertEvaluator
 {
    private EmberLiquidState _previousLiquidState = EmberLiquidState.Unknown;
-   private bool _lowBatteryNotified;
 
 
 
@@ -24,7 +23,6 @@ public sealed class MugAlertEvaluator
    public void Reset()
    {
       _previousLiquidState = EmberLiquidState.Unknown;
-      _lowBatteryNotified = false;
    }
 
 
@@ -36,7 +34,8 @@ public sealed class MugAlertEvaluator
       EmberLiquidState liquidState,
       double? targetTempCelsius,
       EmberTemperatureUnit unit,
-      EmberBatteryInfo? battery)
+      EmberBatteryInfo? battery,
+      ulong address = 0)
    {
       ArgumentNullException.ThrowIfNull(settings);
 
@@ -44,7 +43,7 @@ public sealed class MugAlertEvaluator
       string label = string.IsNullOrWhiteSpace(mugName) ? "Ember Mug" : mugName;
 
       EvaluateTargetReached(settings, label, liquidState, targetTempCelsius, unit, alerts);
-      EvaluateLowBattery(settings, label, battery, alerts);
+      EvaluateLowBattery(settings, label, battery, alerts, address);
 
       _previousLiquidState = liquidState;
       return alerts;
@@ -64,7 +63,7 @@ public sealed class MugAlertEvaluator
       bool enteredTarget = liquidState == EmberLiquidState.TargetTemperature
          && _previousLiquidState is EmberLiquidState.Heating or EmberLiquidState.Cooling;
 
-      if(settings.NotifyOnTargetReached && enteredTarget)
+      if(settings.NotificationsEnabled && settings.NotifyOnTargetReached && enteredTarget)
       {
          string tempText = targetTempCelsius is > 0
             ? EmberProtocolCodec.FormatTemperature(targetTempCelsius.Value, unit, includeDecimal: false)
@@ -79,29 +78,28 @@ public sealed class MugAlertEvaluator
 
 
    /// <summary>Fires once per discharge cycle when battery drops to or below the configured threshold off the coaster.</summary>
-   private void EvaluateLowBattery(
+   private static void EvaluateLowBattery(
       AppSettings settings,
       string label,
       EmberBatteryInfo? battery,
-      List<MugAlert> alerts)
+      List<MugAlert> alerts,
+      ulong address)
    {
       int threshold = settings.LowBatteryAlertThreshold;
-      if(threshold <= 0 || battery is null)
+      if(threshold <= 0 || battery is not { } info)
       {
-         _lowBatteryNotified = false;
          return;
       }
 
-      EmberBatteryInfo info = battery.Value;
-      if(info.OnChargingBase || info.Percent > threshold + 2)
+      // A coaster contact, missing sample or reconnect is not evidence of a recharge.
+      if(info.Percent > threshold + 2)
       {
-         _lowBatteryNotified = false;
+         settings.LowBatteryWarnings.Remove(address);
          return;
       }
 
-      if(!_lowBatteryNotified && info.Percent <= threshold)
+      if(settings.NotificationsEnabled && !info.OnChargingBase && info.Percent <= threshold && settings.LowBatteryWarnings.Add(address))
       {
-         _lowBatteryNotified = true;
          alerts.Add(new MugAlert(
             MugAlertKind.LowBattery,
             $"{label} battery low",

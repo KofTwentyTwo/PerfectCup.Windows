@@ -488,10 +488,155 @@ public sealed class EmberMugControllerTests : IDisposable
 
 
 
+   [Fact]
+   public async Task FirstAvailable_SkipsOfflinePreferredMug()
+   {
+      var radio = new StubTransport { Paired = [Paired(1), Paired(2)] };
+      radio.Offline.Add(2);
+      await using EmberMugController controller = CreateController(radio, new AppSettings { LastDeviceAddress = 2 });
+      await controller.InitializeAsync();
+      Assert.Equal([2UL, 1UL], radio.Attempts);
+      Assert.Equal(1UL, controller.ConnectedAddress);
+   }
+
+
+
+   private static DiscoveredMug Paired(ulong address)
+      => new(address, "Ember", -50, true, EmberModelInfo.Unknown, [], null, "", DateTimeOffset.UtcNow);
+
+
+
+   [Fact]
+   public async Task AutoConnect_FindsLaterArrivalsAndHonorsDisconnectAndUnpairing()
+   {
+      var settings = new AppSettings { LastDeviceAddress = 2 };
+      var radio = new StubTransport();
+      await using var mugs = new MugConnections(CreateController(radio, settings), settings, () => throw new InvalidOperationException());
+      await mugs.PollAsync();
+      radio.Paired = [Paired(1), Paired(2), Paired(1), Paired(3) with { IsPaired = false }, Paired(0)];
+      radio.Offline.UnionWith([1, 2]);
+      await mugs.PollAsync();
+      Assert.Equal([2UL, 1UL], radio.Attempts);
+      radio.Offline.Remove(1);
+      radio.Paired = [.. radio.Paired, Paired(4)];
+      await mugs.PollAsync();
+      Assert.Equal(1UL, mugs.Active.ConnectedAddress);
+      await mugs.PollAsync();
+      Assert.Equal(4, radio.Attempts.Count);
+      radio.EmitConnectionLost("out of range");
+      radio.Paired = [Paired(99), Paired(2)];
+      await mugs.PollAsync();
+      Assert.False(mugs.Active.IsConnected);
+      radio.Offline.Clear();
+      await mugs.PollAsync();
+      Assert.Equal(2UL, mugs.Active.ConnectedAddress);
+      await mugs.DisconnectAsync();
+      await mugs.PollAsync();
+      Assert.False(mugs.Active.IsConnected);
+      await mugs.ConnectAsync(2);
+      await mugs.ConnectAsync(1);
+      Assert.Equal(1UL, mugs.Active.ConnectedAddress);
+      await mugs.SwitchTransportAsync(new SimulatedEmberTransport());
+      Assert.True(mugs.Active.IsSimulated);
+      settings.AutoReconnect = false;
+      await mugs.SwitchTransportAsync(radio);
+      Assert.False(mugs.Active.IsConnected);
+   }
+
+
+
+   [Fact]
+   public async Task MultipleMugs_KeepIndependentControlsAndPromoteALiveMug()
+   {
+      var settings = new AppSettings { ConnectMultipleMugs = true };
+      DiscoveredMug[] paired = [Paired(1), Paired(2), Paired(3)];
+      var radios = new List<StubTransport>();
+      EmberMugController Create()
+      {
+         var radio = new StubTransport { Paired = paired };
+         radio.Offline.Add(3);
+         radios.Add(radio);
+         return CreateController(radio, settings);
+      }
+
+      await using var mugs = new MugConnections(Create(), settings, Create);
+      await mugs.PollAsync();
+      Assert.Equal([1UL, 2UL], mugs.Connected.Select(item => item.ConnectedAddress));
+      Assert.Equal(1UL, settings.LastDeviceAddress);
+      await mugs.ConnectAsync(2);
+      await mugs.Active.SetLedColorAsync(new EmberLedColor(0, 1, 2));
+      Assert.False(radios[0].Characteristics.ContainsKey(EmberUuids.LedColor));
+      Assert.True(radios[1].Characteristics.ContainsKey(EmberUuids.LedColor));
+      await mugs.ConnectAsync(3);
+      Assert.Equal(2UL, mugs.Active.ConnectedAddress);
+      radios[0].EmitConnectionLost("away");
+      await mugs.PollAsync();
+      Assert.Equal(2, mugs.Connected.Count());
+      radios[1].EmitConnectionLost("away");
+      await mugs.PollAsync();
+      Assert.Equal(1UL, mugs.Active.ConnectedAddress);
+      await mugs.DisconnectAsync();
+      Assert.Equal(2UL, mugs.Active.ConnectedAddress);
+      await mugs.ConnectAsync(1);
+      Assert.Equal(1UL, mugs.Active.ConnectedAddress);
+      settings.ConnectMultipleMugs = false;
+      await mugs.PollAsync();
+      Assert.Single(mugs.Connected);
+   }
+
+
+
+   [Fact]
+   public async Task AutoConnect_DoesNotOverlapAndCancelsOnExit()
+   {
+      var settings = new AppSettings();
+      var radio = new StubTransport { Block = true, Paired = [Paired(1)] };
+      var mugs = new MugConnections(CreateController(radio, settings), settings, () => throw new InvalidOperationException());
+      Task pending = mugs.PollAsync();
+      await mugs.PollAsync();
+      Assert.Single(radio.Attempts);
+      await mugs.DisposeAsync();
+      await pending;
+   }
+
+
+
+   [Fact]
+   public async Task LedRequiresConfirmationAndLowBatterySurvivesRestart()
+   {
+      var settings = new AppSettings();
+      var radio = new StubTransport { IgnoreLed = true };
+      radio.Characteristics[EmberUuids.Battery] = [9, 0, 0, 0];
+      await using EmberMugController controller = CreateController(radio, settings);
+      await controller.ConnectAsync(1);
+      Assert.Contains(1UL, settings.LowBatteryWarnings);
+      var store = new SettingsStore<AppSettings>(_temp.File("settings.json"), AppSettingsContext.Default.AppSettings);
+      Assert.Contains(1UL, store.Load().LowBatteryWarnings);
+      await controller.SetLedColorAsync(EmberLedColor.White);
+      Assert.False(controller.LastWriteSucceeded);
+      radio.Characteristics[EmberUuids.LedColor] = [1, 2, 3, 255];
+      await controller.SetLedColorAsync(EmberLedColor.White);
+      Assert.False(controller.LastWriteSucceeded);
+      Assert.Equal("#010203", controller.LedColor.ToHex());
+      Assert.Contains("#010203", controller.StatusMessage, StringComparison.Ordinal);
+   }
+
+
+
    /// <summary>Minimal in-memory transport for testing arbitrary characteristics and notifications.</summary>
    private sealed class StubTransport : IEmberBluetoothTransport
    {
       public Dictionary<Guid, byte[]> Characteristics { get; } = [];
+
+      public IReadOnlyList<DiscoveredMug> Paired { get; set; } = [];
+
+      public HashSet<ulong> Offline { get; } = [];
+
+      public List<ulong> Attempts { get; } = [];
+
+      public bool IgnoreLed { get; set; }
+
+      public bool Block { get; set; }
 
       public event EventHandler<DiscoveredMugEventArgs>? DeviceDiscovered;
 
@@ -514,7 +659,7 @@ public sealed class EmberMugControllerTests : IDisposable
       public void EmitConnectionLost(string reason) => ConnectionLost?.Invoke(this, new ConnectionLostEventArgs(reason));
 
       public Task<IReadOnlyList<DiscoveredMug>> GetPairedDevicesAsync(CancellationToken cancellationToken = default)
-         => Task.FromResult<IReadOnlyList<DiscoveredMug>>([]);
+         => Task.FromResult(Paired);
 
       public Task StartScanningAsync(CancellationToken cancellationToken = default)
       {
@@ -533,6 +678,22 @@ public sealed class EmberMugControllerTests : IDisposable
 
       public Task ConnectAsync(ulong bluetoothAddress, CancellationToken cancellationToken = default)
       {
+         Attempts.Add(bluetoothAddress);
+         if(Block)
+         {
+            return Task.Delay(Timeout.Infinite, cancellationToken);
+         }
+
+         if(bluetoothAddress == 99)
+         {
+            throw new OperationCanceledException();
+         }
+
+         if(Offline.Contains(bluetoothAddress))
+         {
+            throw new InvalidOperationException("Out of range");
+         }
+
          IsConnected = true;
          return Task.CompletedTask;
       }
@@ -568,6 +729,11 @@ public sealed class EmberMugControllerTests : IDisposable
 
       public Task WriteCharacteristicAsync(Guid characteristicUuid, byte[] payload, CancellationToken cancellationToken = default)
       {
+         if(IgnoreLed && characteristicUuid == EmberUuids.LedColor)
+         {
+            return Task.CompletedTask;
+         }
+
          Characteristics[characteristicUuid] = payload;
          CharacteristicNotified?.Invoke(
             this,

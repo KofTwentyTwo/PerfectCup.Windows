@@ -3,7 +3,7 @@
 <!-- K22-SDLC-03. Update in any pull request that changes the attack surface, and review
      in every MINOR/MAJOR release checklist (K22-SEC-30). Method: data flow + STRIDE. -->
 
-- **Version reviewed:** 0.1.0-dev · **Last reviewed:** 2026-12-12
+- **Version reviewed:** 0.2.0 · **Last reviewed:** 2026-12-17
 
 ## 1. What the product is and does
 
@@ -14,6 +14,12 @@ controls Ember Bluetooth Low Energy (BLE) coffee mugs directly over Windows Runt
 Bluetooth APIs, renders live temperature and connection state in the Windows system tray
 with a quick-control flyout, and provides a full device state and raw GATT debugging
 window. It has no cloud or telemetry backend; all data stays on the user's PC.
+
+Automatic connections use a fresh Windows pairing enumeration. Cached names and
+previous scan results cannot authorize an automatic connection. Each simultaneous
+connection has its own transport, telemetry and command state. Only the selected
+mug receives desktop commands. Low-battery alert state is stored locally by
+Bluetooth address alongside the saved mug names. Treat settings as private.
 
 ## 2. Actors and components
 

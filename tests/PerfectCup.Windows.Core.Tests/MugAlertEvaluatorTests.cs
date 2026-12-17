@@ -65,9 +65,18 @@ public class MugAlertEvaluatorTests
       // Still low -> does not repeat
       Assert.Empty(evaluator.Evaluate(settings, "Desk Mug", EmberLiquidState.Heating, 55.0, EmberTemperatureUnit.Celsius, new EmberBatteryInfo(14, false, null)));
 
-      // Back on coaster resets latch; removing again at 10% fires again
+      // Brief coaster contact, missing readings and restarting cannot repeat a warning.
       Assert.Empty(evaluator.Evaluate(settings, "Desk Mug", EmberLiquidState.Heating, 55.0, EmberTemperatureUnit.Celsius, new EmberBatteryInfo(14, true, null)));
-      Assert.Single(evaluator.Evaluate(settings, "Desk Mug", EmberLiquidState.Heating, 55.0, EmberTemperatureUnit.Celsius, new EmberBatteryInfo(10, false, null)));
+      evaluator.Reset();
+      Assert.Empty(evaluator.Evaluate(settings, "Desk Mug", EmberLiquidState.Heating, 55.0, EmberTemperatureUnit.Celsius, null));
+      var restarted = new MugAlertEvaluator();
+      Assert.Empty(restarted.Evaluate(settings, "Desk Mug", EmberLiquidState.Heating, 55.0, EmberTemperatureUnit.Celsius, new EmberBatteryInfo(9, false, null)));
+      Assert.Single(restarted.Evaluate(settings, "Other", EmberLiquidState.Heating, 55.0, EmberTemperatureUnit.Celsius, new EmberBatteryInfo(9, false, null), 42));
+      Assert.Empty(restarted.Evaluate(settings, "Desk Mug", EmberLiquidState.Heating, 55.0, EmberTemperatureUnit.Celsius, new EmberBatteryInfo(25, true, null)));
+      Assert.Single(restarted.Evaluate(settings, "Desk Mug", EmberLiquidState.Heating, 55.0, EmberTemperatureUnit.Celsius, new EmberBatteryInfo(9, false, null)));
+      settings.NotificationsEnabled = false;
+      settings.NotifyOnTargetReached = true;
+      Assert.Empty(restarted.Evaluate(settings, "Third", EmberLiquidState.TargetTemperature, 55.0, EmberTemperatureUnit.Celsius, new EmberBatteryInfo(9, false, null), 80));
 
       Assert.Throws<ArgumentNullException>(() => evaluator.Evaluate(null!, "Mug", EmberLiquidState.Empty, null, EmberTemperatureUnit.Celsius, null));
    }

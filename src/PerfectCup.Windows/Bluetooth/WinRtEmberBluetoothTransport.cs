@@ -610,7 +610,13 @@ public sealed class WinRtEmberBluetoothTransport : IEmberBluetoothTransport
    {
       if(sender.ConnectionStatus == BluetoothConnectionStatus.Disconnected && !_intentionalDisconnect)
       {
-         _dispatcher?.Invoke(() => ConnectionLost?.Invoke(this, new ConnectionLostEventArgs("Bluetooth link disconnected.")));
+         _dispatcher?.Invoke(() =>
+         {
+            if(ReferenceEquals(sender, _device) && !_intentionalDisconnect)
+            {
+               ConnectionLost?.Invoke(this, new ConnectionLostEventArgs("Bluetooth link disconnected."));
+            }
+         });
       }
    }
 
@@ -652,7 +658,13 @@ public sealed class WinRtEmberBluetoothTransport : IEmberBluetoothTransport
    {
       byte[] payload = ReadBufferBytes(args.CharacteristicValue);
       var notification = new EmberCharacteristicNotification(sender.Uuid, payload, DateTimeOffset.UtcNow);
-      _dispatcher?.Invoke(() => CharacteristicNotified?.Invoke(this, new CharacteristicNotificationEventArgs(notification)));
+      _dispatcher?.Invoke(() =>
+      {
+         if(_subscribedCharacteristics.Contains(sender))
+         {
+            CharacteristicNotified?.Invoke(this, new CharacteristicNotificationEventArgs(notification));
+         }
+      });
    }
 
 
