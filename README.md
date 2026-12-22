@@ -1,3 +1,7 @@
+> [!IMPORTANT]
+> **Moved and archived:** PerfectCup for Windows has been unified with the native macOS and universal iOS/iPadOS apps into **[KofTwentyTwo/PerfectCup](https://git.kof22.com/KofTwentyTwo/PerfectCup)** (mirror: [github.com/KofTwentyTwo/PerfectCup](https://github.com/KofTwentyTwo/PerfectCup)).
+>
+> All new releases (starting with **[v0.4.1](https://git.kof22.com/KofTwentyTwo/PerfectCup/releases/tag/v0.4.1)**), Scoop manifests, issues, and pull requests now live at **[git.kof22.com/KofTwentyTwo/PerfectCup](https://git.kof22.com/KofTwentyTwo/PerfectCup)**. Existing Windows installs retain %LOCALAPPDATA%\perfectcup-windows settings and battery history seamlessly.
 # PerfectCup for Windows
 
 Keep your Ember mug at your favorite temperature from the Windows system tray. Pair it once, leave PerfectCup running, and bring your coffee back to your desk. PerfectCup looks for your mug even if it was out of range when you signed in.
